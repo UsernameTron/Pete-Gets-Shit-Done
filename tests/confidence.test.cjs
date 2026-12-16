@@ -10,8 +10,10 @@
 
 const { test, describe } = require('node:test');
 const assert = require('node:assert');
+const { execFileSync, spawnSync } = require('node:child_process');
 const fs = require('fs');
 const path = require('path');
+const { cleanup, createTempDir, createTempGitProject } = require('./helpers.cjs');
 
 const ROOT = path.join(__dirname, '..');
 const WORKFLOW_PATH = path.join(ROOT, 'get-shit-done', 'workflows', 'confidence.md');
@@ -144,6 +146,13 @@ describe('confidence workflow contract', () => {
       'filename placeholder inside sh -c string (injection risk)');
   });
 
+  test('leg 6 invokes the installed marker scanner and fails on scan errors', () => {
+    const leg = wf.slice(wf.indexOf('name="leg_6_repo_cleanliness"'), wf.indexOf('name="leg_7_scorecard"'));
+    assert.ok(leg.includes('node "$HOME/.claude/get-shit-done/bin/lib/confidence-markers.cjs"'));
+    assert.doesNotMatch(leg, /grep[^\n]*TODO\|FIXME\|XXX/);
+    assert.match(leg, /LEG6=FAIL/);
+  });
+
   test('plugin probe degrades gracefully instead of erroring', () => {
     assert.match(wf, /probe_plugin/, 'probe_plugin helper missing');
     assert.match(wf, /never errors|\[skipped\]/, 'graceful degradation wording missing');
@@ -177,5 +186,108 @@ describe('confidence workflow contract', () => {
       const resolved = path.join(ROOT, normalized);
       assert.ok(fs.existsSync(resolved), `referenced path does not exist: ${normalized} (from \`${raw}\`)`);
     }
+  });
+});
+
+describe('confidence marker scanner', () => {
+  const scanner = path.join(ROOT, 'get-shit-done', 'bin', 'lib', 'confidence-markers.cjs');
+
+  function scan(t, files, setup) {
+    const cwd = createTempGitProject('gsd marker scan ');
+    t.after(() => cleanup(cwd));
+    for (const [name, text] of Object.entries(files)) {
+      const file = path.join(cwd, name);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, text);
+    }
+    if (setup) setup(cwd);
+    return JSON.parse(execFileSync(process.execPath, [scanner], { cwd, encoding: 'utf8' }));
+  }
+
+  test('reports one marker per unfinished line in source, scripts and tests', t => {
+    const files = {
+      'src/a $x; b.js': 'const s = "not // TODO"; // FIXME(owner): repair\r\n/**\r\n * TODO: finish\r\n */',
+      'tests/real.test.cjs': '/* XXX: replace stub */',
+      'run.sh': 'echo "# XXX" # TODO: finish',
+      'app.py': 'pass  # FIXME: implement',
+      'workflow.yml': '# XXX: migrate',
+      'query.sql': 'SELECT 1; -- TODO: filter',
+      'index.html': '<!-- FIXME: add title -->',
+    };
+    const { count, findings } = scan(t, files);
+    const expected = [
+      ['src/a $x; b.js', 1, 'FIXME'], ['src/a $x; b.js', 3, 'TODO'],
+      ['tests/real.test.cjs', 1, 'XXX'], ['run.sh', 1, 'TODO'], ['app.py', 1, 'FIXME'],
+      ['workflow.yml', 1, 'XXX'], ['query.sql', 1, 'TODO'], ['index.html', 1, 'FIXME'],
+    ];
+    assert.strictEqual(count, expected.length);
+    assert.deepStrictEqual(findings.map(f => [f.path, f.line, f.marker]).sort(), expected.sort());
+  });
+
+  test('reads modified tracked Markdown and skips examples, prose and completed tasks', t => {
+    const file = 'work.md';
+    const lines = [
+      'A TODO is a reminder.', '`TODO: literal`', '- [x] FIXME: done',
+      '```js', '// TODO: demonstration', '```', '~~~', 'XXX: sample', '~~~',
+    ];
+    const result = scan(t, { [file]: lines.join('\n') }, cwd => {
+      execFileSync('git', ['stage', '--', file], { cwd });
+      fs.appendFileSync(path.join(cwd, file), '\nTODO: finish export\n- [ ] FIXME: missing validation');
+    });
+    assert.deepStrictEqual(result, {
+      count: 2, findings: [
+        { path: file, line: 10, marker: 'TODO' },
+        { path: file, line: 11, marker: 'FIXME' },
+      ],
+    });
+  });
+
+  test('skips identifiers, literals, example data and excluded paths', t => {
+    assert.deepStrictEqual(scan(t, {
+      'code.js': [
+        'const TODO_SUBCOMMANDS = /TODO|FIXME|XXX/;',
+        'const spans = /`([^`\\n]+)`/g;',
+        "const example = '```js', sample = '// TODO: demonstration';",
+        'const s = "escaped \\" // TODO: example";',
+        'const sample = `', '// FIXME: quoted', '`;',
+        '// TODO_SUBCOMMANDS and XXXXX are identifiers',
+      ].join('\n'),
+      'check.sh': 'TODO=missing; echo "# XXX: example"',
+      'example.py': 'example = """\n# TODO: quoted text\n"""',
+      'data.yml': 'url: https://example.invalid/#TODO',
+      'data.json': '{"text":"// TODO: sample"}',
+      'tests/fixtures/sample.js': '// FIXME: fixture',
+      '.planning/note.md': 'TODO: planning only',
+      'node_modules/example.js': '// XXX: dependency',
+      'binary.js': '\0\n// TODO: binary',
+      '.gitignore': 'ignored.js\n',
+      'ignored.js': '// TODO: private',
+    }, cwd => {
+      if (process.platform !== 'win32') fs.symlinkSync('ignored.js', path.join(cwd, 'linked.js'));
+    }), { count: 0, findings: [] });
+  });
+
+  test('punctuation and previous tasks do not hide later markers', t => {
+    const { findings } = scan(t, {
+      'ci.yml': "name: Pete's workflow\n# TODO: migrate",
+      'run': '#!/bin/sh\necho ${config##*/} # FIXME: check',
+      'notes.md': 'TODO: document /* syntax\n- [ ] FIXME missing check',
+      'lib.ts': 'const size = total / 4; /// XXX: document API',
+      'page.html': "<p>It's time</p><!-- TODO: update -->",
+    });
+    assert.deepStrictEqual(findings.map(f => [f.path, f.line, f.marker]).sort(), [
+      ['ci.yml', 2, 'TODO'], ['lib.ts', 1, 'XXX'], ['notes.md', 1, 'TODO'],
+      ['notes.md', 2, 'FIXME'], ['page.html', 1, 'TODO'], ['run', 2, 'FIXME'],
+    ]);
+  });
+
+  test('a Git discovery failure cannot appear as a clean scan', t => {
+    const cwd = createTempDir();
+    t.after(() => cleanup(cwd));
+    const result = spawnSync(process.execPath, [scanner], { cwd, encoding: 'utf8' });
+    assert.ok(result.status > 0, result.stderr);
+    assert.doesNotMatch(result.stderr, /MODULE_NOT_FOUND/);
+    assert.ok(result.stderr.trim());
+    assert.doesNotMatch(result.stdout, /"count"\s*:\s*0/);
   });
 });

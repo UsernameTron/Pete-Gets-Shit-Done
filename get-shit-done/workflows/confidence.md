@@ -127,8 +127,17 @@ GONE_BRANCHES=$(git branch -vv | grep -c ': gone]' || true)
 BIG_FILES=$(git ls-files -z | xargs -0 du -k 2>/dev/null | awk '$1>5120' | wc -l | tr -d ' ')
 ORPHANS=$(ls -d .planning/_absorbed 2>/dev/null | wc -l | tr -d ' ')
 DEBUG_LEFT=$(ls .planning/debug/*.md 2>/dev/null | wc -l | tr -d ' ')
-TODO_COUNT=$(grep -rIn --exclude-dir={.git,node_modules,.planning} -E 'TODO|FIXME|XXX' . 2>/dev/null | wc -l | tr -d ' ')
+if ! MARKERS=$(node "$HOME/.claude/get-shit-done/bin/lib/confidence-markers.cjs"); then
+  LEG6=FAIL
+else
+  printf '%s\n' "$MARKERS"
+fi
 ```
+
+Read the JSON `count` and list each finding by `path`, `line` and `marker`. Count each line once.
+The scanner checks source comments and explicit Markdown tasks outside examples.
+A failed scan or missing or invalid JSON sets `LEG6=FAIL`. Report the error and continue
+to the scorecard. Never substitute zero for a failed scan.
 
 Present:
 ```
@@ -139,14 +148,14 @@ Present:
 | Tracked files >5MB      | {n}   | 0         |
 | Orphaned _absorbed/     | {n}   | 0         |
 | Unresolved debug files  | {n}   | 0         |
-| TODO/FIXME/XXX markers  | {n}   | info only |
+| Unfinished work markers | {n}   | 0         |
 ```
 
 If `GONE_BRANCHES > 0` and commit-commands probed available:
 `Skill(skill="commit-commands:clean_gone")`; else `git remote prune origin` and report
-the branch names for manual deletion. Record `LEG6=PASS` (all zeros), `WARN` (only
-TODO markers or untracked), `FAIL` (oversized tracked files — those are permanent
-history weight).
+the branch names for manual deletion. Record `LEG6=FAIL` for scan errors or oversized tracked
+files, `LEG6=WARN` for any other nonzero count (including unfinished work markers),
+and `LEG6=PASS` when every check completes and all counts are zero.
 </step>
 
 <step name="leg_7_scorecard">
