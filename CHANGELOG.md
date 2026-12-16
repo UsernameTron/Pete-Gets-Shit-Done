@@ -68,6 +68,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Generated `STATUS.md` dashboard artifact** — now gitignored (450549c, #65)
 
 ### Fixed
+- **Confidence checks** — Report unfinished comments and explicit Markdown tasks by file and line. Skip quoted examples, identifiers and fixture data. A scanner error fails the cleanliness check.
 - **Codex startup** — Install the versioned update checker, register it with SessionStart and keep the cache in the selected Codex directory. Preserve user settings, hooks, opt-outs and incomplete TOML paths during reinstall and removal.
 - **Coverage toolchain** — Update the locked cross-spawn and semver versions and scope glob and minimatch overrides to test-exclude 8.0.0.
 - **UAT and documentation checks** — `audit-uat` reports a skip when the phases directory is missing. The documentation checker runs test discovery in a temporary home to protect the active installation (40f539f, #92).
