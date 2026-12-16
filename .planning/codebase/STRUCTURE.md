@@ -11,7 +11,7 @@ Pete-Gets-Shit-Done/
 ├── commands/gsd/           User-facing Markdown commands
 ├── agents/                 Active agent definitions and archived roles
 ├── get-shit-done/          Payload copied into a host configuration directory
-│   ├── bin/                CLI router and CommonJS operations
+│   ├── bin/                CLI router, operations and marker scanner
 │   ├── workflows/          Host procedures
 │   ├── references/         Reusable instructions
 │   └── templates/          Planning artifact formats
@@ -34,7 +34,7 @@ Pete-Gets-Shit-Done/
 | `bin/lib/` | `install-core.js` selects one of eight adapters in `runtimes/`. Host-specific Markdown transformations live in `converters/`. Shared settings, manifests and copy helpers stay alongside them. |
 | `commands/gsd/` | The installer discovers 68 Markdown commands here. The separate `get-shit-done/commands/gsd/` directory holds four files. Trace command installation from `bin/lib/install-steps.js`. |
 | `agents/` | The 17 top-level `gsd-*.md` files define the roster. `agents/_archived/` holds retired roles. Three project specialists live under `.claude/agents/`. |
-| `get-shit-done/bin/lib/` | The CLI delegates to 23 CommonJS modules including `uat.cjs`, `phase.cjs` and `verify.cjs`. `core.cjs` provides output and project resolution. |
+| `get-shit-done/bin/lib/` | The 24 CommonJS files include CLI modules such as `uat.cjs`, `phase.cjs` and `verify.cjs`, plus the standalone `confidence-markers.cjs` scanner. `core.cjs` provides output and project resolution. |
 | `get-shit-done/workflows/` | The 76 Markdown workflows include `confidence.md` and `quality-sweep.md`. Follow the former to `get-shit-done/references/build-verification.md` for build checks. |
 | `governance/` | `templates/global/` and `templates/project/` separate installation scopes. Match shell utilities such as `governance/scripts/health-check.sh` with their checks in `governance/tests/`. |
 | `plugins/` | `claude-code-factory/` and `claude-mcp-ecosystem/` contain 33 skill definitions and seven agent files between them. Include nested agent directories in inventory counts. |
@@ -47,6 +47,7 @@ Pete-Gets-Shit-Done/
 - `package.json` maps the executable to `bin/install.js`. The setup script uses `bin/setup-from-clone.js`.
 - `commands/gsd/execute-phase.md` references `get-shit-done/workflows/execute-phase.md`.
 - `get-shit-done/bin/gsd-tools.cjs` dispatches operations through `COMMANDS` and named subcommand tables.
+- `get-shit-done/workflows/confidence.md` invokes the installed `get-shit-done/bin/lib/confidence-markers.cjs` from the project root. The scanner runs independently of the CLI command table.
 
 **Configuration and state**
 
@@ -79,6 +80,7 @@ Pete-Gets-Shit-Done/
 | Change | Implementation | Verification |
 |---|---|---|
 | Host command | Add a file under `commands/gsd/`, reference a workflow in `get-shit-done/workflows/` and keep shared procedures in `get-shit-done/references/`. | Model the command contract on `tests/confidence.test.cjs`. |
+| Confidence marker rules | Keep file selection and comment or task recognition in `get-shit-done/bin/lib/confidence-markers.cjs`. Keep the verdict rules in `get-shit-done/workflows/confidence.md`. | Use `tests/confidence.test.cjs` to check the installed command path, real markers, examples and scan errors in temporary projects. |
 | CLI operation | Add a handler in the relevant `get-shit-done/bin/lib/` module and register it in `get-shit-done/bin/gsd-tools.cjs`. | Use `tests/verify-health.test.cjs` for operation examples and `tests/e2e/progress-stats-health.test.cjs` for full calls. |
 | Host adapter | Pair installation and cleanup in `bin/lib/runtimes/`. Register the adapter in `bin/lib/install-core.js` and check target resolution in `bin/lib/paths.js`. | Exercise installed layouts and removal in `tests/install-cli-matrix.test.cjs` or a matching host test. |
 | Lifecycle hook | Edit the source in `hooks/`, the build list in `scripts/build-hooks.js` and the adapter's registration and removal paths. | Check `tests/build-hooks.test.cjs`. Follow `tests/codex-config.test.cjs` to execute the registered command in isolated local and global installs. |

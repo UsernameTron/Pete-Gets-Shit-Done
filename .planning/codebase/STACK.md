@@ -30,6 +30,7 @@
 **Core**
 
 - The runtime uses built-in Node modules. The registry in `bin/lib/install-core.js` dispatches to Claude Code, OpenCode, Gemini, Codex, Copilot, Antigravity, Cursor and Windsurf adapters in `bin/lib/runtimes/`.
+- `get-shit-done/bin/lib/confidence-markers.cjs` is a standalone CommonJS scanner. It uses Node filesystem, path and child process APIs plus the local Git executable. `bin/lib/install-steps.js` copies it with the core runtime. Invoke the installed helper from the target project root as shown in `get-shit-done/workflows/confidence.md`.
 
 **Testing**
 

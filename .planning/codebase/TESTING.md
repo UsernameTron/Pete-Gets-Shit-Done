@@ -23,8 +23,8 @@ Run these commands serially. `tests/build-hooks.test.cjs` removes and recreates 
 
 ## Test File Organization
 
-- `scripts/run-tests.cjs` sorts and runs only the 97 top-level `tests/*.test.cjs` files. Its child process uses a temporary `HOME` and `USERPROFILE` and clears `CLAUDE_CONFIG_DIR`. Other environment variables are inherited.
-- `scripts/run-e2e-tests.cjs` discovers 11 `tests/e2e/*.test.cjs` files separately and inherits the caller environment. `npm run test:e2e:smoke` narrows this to `*.smoke.test.cjs`.
+- `scripts/run-tests.cjs` sorts and runs only the top-level `tests/*.test.cjs` files. Its child process uses a temporary `HOME` and `USERPROFILE` and clears `CLAUDE_CONFIG_DIR`. Other environment variables are inherited.
+- `scripts/run-e2e-tests.cjs` discovers `tests/e2e/*.test.cjs` files separately and inherits the caller environment. `npm run test:e2e:smoke` narrows this to `*.smoke.test.cjs`.
 - `tests/helpers.cjs` supplies repository and CLI helpers. `tests/e2e/fixtures.cjs`, `tests/e2e/assertions.cjs` and `tests/e2e/mock-layer.cjs` serve the end-to-end suite.
 - `governance/tests/test_*.sh` runs independently of the Node runners. Match `.github/workflows/test.yml` when adding shell checks.
 
@@ -90,7 +90,7 @@ Keep link validation cases under `tests/fixtures/doc-links/` and coverage and nu
 
 `.c8rc.json` includes the runtime, installer, hook sources, project lesson hook and selected scripts. It includes unexecuted files in scope and excludes tests and generated hook bundles. End-to-end and governance counts remain separate.
 
-**Verify scope as well as thresholds.** Compare repository-relative paths in `coverage/coverage-summary.json` between Node 20 and Node 22 when changing the `test-exclude` overrides in `package.json`. The local runs include 69 files and reach 100% line coverage for `get-shit-done/bin/lib/security.cjs`. Inspect the lowest file separately from the aggregate. Use the fresh JSON summary for exact percentages.
+**Verify scope as well as thresholds.** Compare repository-relative paths in `coverage/coverage-summary.json` between Node 20 and Node 22 when changing the `test-exclude` overrides in `package.json`. Check that both summaries include `get-shit-done/bin/lib/confidence-markers.cjs` and `get-shit-done/bin/lib/security.cjs`. Inspect the lowest file separately from the aggregate. Use the fresh JSON summary for exact percentages.
 
 ## Test Types
 
@@ -101,13 +101,18 @@ Keep link validation cases under `tests/fixtures/doc-links/` and coverage and nu
 
 ## Common Patterns
 
+**Confidence markers.** Run `node --test tests/confidence.test.cjs`. The workflow contract checks the quoted helper invocation in `get-shit-done/workflows/confidence.md` and the failure rule for leg 6. For behavioral regressions, run the scanner as a child process with a separate temporary Git repository as its working directory.
+
+1. Put real comment markers next to quoted examples in source, tests and scripts. Assert the exact relative paths, one-based line numbers and marker names. Include spaces and shell punctuation in filenames, CRLF, block comments and owner-qualified markers.
+2. Stage a Markdown file, then append unfinished tasks. Check that the working copy supplies the results and that completed tasks, prose and fenced examples stay out. Keep cases for punctuation in YAML, shell parameter expansion and consecutive Markdown tasks.
+3. Verify zero findings for identifiers, strings, regexes, ignored files, fixture data and binary files. The symlink case runs on non-Windows systems. Run from a non-Git directory to verify a nonzero exit, a diagnostic and no clean result.
+
 **Codex startup.** `tests/codex-config.test.cjs` sets `GSD_TEST_MODE` before importing `bin/install.js`. Its local and global fixtures exercise the installer in a temporary project with spaces, an apostrophe and a dollar sign in its path. Use a conflicting host directory and a package with `type` set to `module` to detect path and module errors.
 
 1. Read the nested `SessionStart` handler from the generated `config.toml`. Check the installed `get-shit-done/hooks/gsd-check-update.cjs` version and SHA-256 against `gsd-file-manifest.json`.
 2. Run that generated command from a nested directory. Point `GSD_UPDATE_SOURCE` at a local package fixture. Poll for complete JSON in the target’s `cache/gsd-update-check.json` for up to five seconds because the checker detaches. Check both version fields, the source and the absence of writes to the competing host.
 3. Reinstall and verify one registration and cleared cache. Uninstall and verify the user’s package and unrelated hook remain intact. Cover existing `hooks.json`, legacy TOML, opt-outs, user agent settings and trust settings with separate cases.
 4. In `tests/install-lib-branches.test.cjs`, distinguish incomplete dotted keys and table headers from dots inside a quoted key such as `["agents.gsd-personal"]`. Assert exact preservation of malformed lines on either side of the managed block with LF and CRLF endings.
-
 
 For a focused run, use `node --test tests/uat.test.cjs`. For documentation drift, `scripts/check-doc-drift.cjs` requires coverage data less than an hour old. The checker exits with status 2 when coverage is absent or stale.
 

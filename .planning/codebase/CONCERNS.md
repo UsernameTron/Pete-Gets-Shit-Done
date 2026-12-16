@@ -45,6 +45,12 @@
 
 ## Fragile Areas
 
+**Unfinished work markers**
+
+- Leg 6 of `get-shit-done/workflows/confidence.md` uses `get-shit-done/bin/lib/confidence-markers.cjs` from the runtime. Run it at the target Git root. The helper reads tracked and visible untracked working files, skips ignored untracked paths and fixtures, and reports one finding per matching line. A finding triggers a warning. Discovery errors or invalid output fail the leg.
+- The scanner recognizes comment syntax by language and explicit Markdown tasks outside fenced examples. Shell here-documents and nested JavaScript template expressions can blur the boundary between literal text and comments. Check ambiguous findings at the reported path and line. A clean scan cannot rule out unfinished work without a recognized marker.
+- Keep positive and negative cases together in `tests/confidence.test.cjs`. Cover owner-qualified comments, quoted examples, Markdown fences, checked tasks, modified tracked files and Git failures. Reproduce ambiguous syntax in a temporary repository before changing the matching rules.
+
 **Hook fixtures mutate tracked files**
 
 - `tests/build-hooks.test.cjs` deletes and regenerates `hooks/dist/`, renames a hook and writes invalid JavaScript to exercise the syntax check.
@@ -68,7 +74,7 @@
 
 - `package-lock.json` resolves `cross-spawn@7.1.2` and `semver@7.8.6`. Both development-inclusive and production-only npm audits report zero vulnerabilities.
 - The overrides in `package.json` apply only to `test-exclude@8.0.0`. They select `glob@14.0.9` and `minimatch@11.0.13` beyond its declared `^13.0.6` and `^10.2.2` ranges. A change in matching behavior can silently alter the coverage denominator.
-- Synchronous and asynchronous discovery yield the same 69 files on Node 20 and 22. On the next coverage-tool upgrade, check whether the parent accepts the required versions directly. Compare the file set, dotfiles, negations and exclusions against `.c8rc.json` before removing the overrides. Recheck both npm audits and `npm run coverage:check`.
+- Node 20 and 22 report identical relative paths in `coverage/coverage-summary.json`. The 69 baseline files remain covered alongside `get-shit-done/bin/lib/confidence-markers.cjs`. On the next coverage-tool upgrade, check whether the parent accepts the required versions directly. Compare the file set, dotfiles, negations and exclusions against `.c8rc.json` before removing the overrides. Recheck both npm audits and `npm run coverage:check`.
 
 ## Missing Critical Features
 
@@ -81,7 +87,7 @@
 
 **End-to-end discovery**
 
-- `.github/workflows/test.yml` runs coverage via `scripts/run-tests.cjs`, which discovers top-level tests. `scripts/run-e2e-tests.cjs` separately discovers the 133 end-to-end tests.
+- `.github/workflows/test.yml` runs coverage via `scripts/run-tests.cjs`, which discovers top-level tests. `scripts/run-e2e-tests.cjs` separately discovers end-to-end tests.
 - Run `npm run test:e2e` for installer changes. The smoke subset overlaps with that suite. Count each test once.
 
 **Windows and live host behavior**

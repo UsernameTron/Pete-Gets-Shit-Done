@@ -7,6 +7,7 @@
 **Repository operations**
 
 - `get-shit-done/bin/lib/core.cjs` calls local Git through `execGit`. `get-shit-done/bin/lib/harden-repo.cjs` uses the authenticated GitHub CLI to identify the repository and inspect branch protection. Its enforcement path can change remote settings.
+- `get-shit-done/bin/lib/confidence-markers.cjs` calls `git ls-files` with an argument array and NUL-delimited output to find tracked and nonignored untracked paths. It reads working files and returns JSON with a count and the path, line and marker for each finding. `get-shit-done/workflows/confidence.md` treats a failed scan or invalid output as a failed cleanliness check. Keep the scanner path trusted and the working directory set to the repository being assessed.
 - `get-shit-done/workflows/ci-watch.md` reads GitHub Actions runs and failed logs with `gh run`. `get-shit-done/workflows/ship.md` uses `gh pr` to create and edit pull requests. Keep shipping separate from read-only checks.
 
 **Research**

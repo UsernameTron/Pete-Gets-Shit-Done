@@ -41,7 +41,8 @@ GSD is a file-backed workflow system. A Node.js installer packages Markdown comm
 
 1. `commands/gsd/confidence.md` forwards arguments to `get-shit-done/workflows/confidence.md`. The procedure obtains milestone context through `init milestone-op` in `get-shit-done/bin/lib/init.cjs`.
 2. `get-shit-done/workflows/quality-sweep.md` combines health, acceptance items and independent audits. `get-shit-done/bin/lib/verify.cjs` handles health and `get-shit-done/bin/lib/uat.cjs` scans for unresolved acceptance items.
-3. The workflow combines these verdicts with `get-shit-done/references/build-verification.md`, codebase maps, documentation checks and repository status in `.planning/CONFIDENCE.md`. Shipping requires a separate decision.
+3. For repository cleanliness, `get-shit-done/workflows/confidence.md` runs the installed `get-shit-done/bin/lib/confidence-markers.cjs` directly with the target project root as its working directory. It uses Git to enumerate tracked and visible untracked files, reads their working copies and checks source comments and explicit Markdown tasks. Each matching line contributes one finding with a relative path, one-based line number and marker.
+4. The workflow combines these verdicts with `get-shit-done/references/build-verification.md`, codebase maps, documentation checks and repository status in `.planning/CONFIDENCE.md`. Shipping requires a separate decision.
 
 **State management**
 
@@ -64,10 +65,12 @@ GSD is a file-backed workflow system. A Node.js installer packages Markdown comm
 | Clone setup | `bin/setup-from-clone.js` | Coordinate dependencies, hook build and Claude installation. |
 | Host command | `commands/gsd/confidence.md` | Select a procedure and pass arguments. |
 | CLI invocation | `get-shit-done/bin/gsd-tools.cjs` | Dispatch one project operation. |
+| Confidence leg 6 | `get-shit-done/bin/lib/confidence-markers.cjs` | Return JSON with `count` and `findings` for the workflow to evaluate. |
 | Planning write | `hooks/gsd-prompt-guard.js` | Process JSON on stdin and return a decision when registered by the host. |
 
 ## Error Handling
 
+- In `get-shit-done/workflows/confidence.md`, a positive marker count triggers a warning. A failed scan or missing or invalid JSON fails the leg. Keep the error visible when building the scorecard.
 - `get-shit-done/bin/lib/core.cjs` provides `GsdError` with a code, context and cause. Its `error` helper writes to stderr and exits with status 1. A failed temporary output write marks truncated data with `__GSD_TRUNCATED__`.
 - Check the health result in `get-shit-done/bin/lib/verify.cjs` for healthy, degraded or broken state. `get-shit-done/bin/lib/uat.cjs` returns a skip reason when the phases directory is absent. An existing empty directory yields an empty audit.
 - `bin/lib/install-steps.js` checks accumulated copy failures before writing the manifest. `bin/lib/runtimes/codex.js` rejects malformed hook JSON before rewriting that file. `bin/lib/toml.js` rejects incomplete dotted paths so cleanup can preserve malformed lines.

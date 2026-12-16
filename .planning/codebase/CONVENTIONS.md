@@ -39,6 +39,7 @@ For JSON exceeding 50,000 characters, support the `@file:` pointer. A failed tem
 
 ## Comments
 
+- Reserve `TODO`, `FIXME` and `XXX` at the start of a comment for unfinished work. For Markdown tasks, start a line with `TODO:` or use a marker at the start of an unchecked item. Put illustrative snippets inside fenced code blocks. `get-shit-done/bin/lib/confidence-markers.cjs` tracks fences, quotes and block comments across lines.
 - Explain process boundaries, compatibility and failure modes where they affect implementation. Examples include synchronous stdout writes in `get-shit-done/bin/lib/core.cjs` and temporary home isolation in `scripts/run-tests.cjs`.
 - Use JSDoc for argument variants, return shapes and optional behavior. See `runGsdTools` in `tests/helpers.cjs` and `measureCoverageFromJson` in `scripts/check-doc-drift.cjs`.
 
@@ -55,6 +56,8 @@ Pass the target `cwd` explicitly. The router invokes handlers with `(args, cwd, 
 ## Module Design
 
 Export named helpers through `module.exports`. In `get-shit-done/bin/lib/uat.cjs`, command handlers share an export object with `parseCurrentTest` and `buildCheckpoint`. Require the owning module directly. Keep the command dispatch table in `get-shit-done/bin/gsd-tools.cjs` and runtime selection in `bin/lib/install-core.js`.
+
+`get-shit-done/workflows/confidence.md` invokes the installed `get-shit-done/bin/lib/confidence-markers.cjs` as a standalone process from the target project root. Read Git’s NUL-delimited path list and inspect working files as data. Keep stdout to JSON with `count` and `findings`. Report each matching line once by relative `path`, one-based `line` and `marker`. Route scan failures to stderr and exit nonzero so the workflow can distinguish failure from a clean result.
 
 Use `lib/injection-patterns.json` for shared pattern definitions. `get-shit-done/bin/lib/security.cjs` reads the definitions and `scripts/build-hooks.js` inlines them into the bundled guard. Make hook changes in `hooks/` and verify the generated output in `hooks/dist/`.
 
