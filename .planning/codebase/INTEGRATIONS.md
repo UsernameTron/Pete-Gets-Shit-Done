@@ -1,149 +1,92 @@
 # External Integrations
 
-**Analysis Date:** 2026-10-26
+**Analysis Date:** 2026-12-15
 
 ## APIs & External Services
 
-**npm Registry:**
-- `hooks/gsd-check-update.js` runs `npm view get-shit-done-cc version` (via `execSync`, 10s timeout) inside a detached background child process at session start.
-  - Cache: `$CLAUDE_CONFIG_DIR/cache/gsd-update-check.json` (defaults under `~/.claude/`)
-  - Override: `GSD_UPDATE_SOURCE` points to a fork package path checked before npm
-  - Wired to `SessionStart` by `bin/lib/settings-hooks.js`
+**Repository operations**
 
-**Brave Search API (optional, implemented):**
-- `get-shit-done/bin/lib/commands.cjs` (`websearch` subcommand of `get-shit-done/bin/gsd-tools.cjs`) calls `https://api.search.brave.com/res/v1/web/search` with the global `fetch`.
-  - Auth: `X-Subscription-Token` header from `BRAVE_API_KEY` (or `~/.gsd/brave_api_key`)
-  - Unset key returns `{ available: false }`; agents fall back to the host WebSearch tool
-  - Only outbound third-party HTTP call in the codebase
+- `get-shit-done/bin/lib/core.cjs` calls local Git through `execGit`. `get-shit-done/bin/lib/harden-repo.cjs` uses the authenticated GitHub CLI to identify the repository and inspect branch protection. Its enforcement path can change remote settings.
+- `get-shit-done/workflows/ci-watch.md` reads GitHub Actions runs and failed logs with `gh run`. `get-shit-done/workflows/ship.md` uses `gh pr` to create and edit pull requests. Keep shipping separate from read-only checks.
 
-**Firecrawl and Exa (optional, detection-only):**
-- `get-shit-done/bin/lib/config.cjs` and `get-shit-done/bin/lib/init.cjs` detect `FIRECRAWL_API_KEY` / `EXA_API_KEY` (or `~/.gsd/firecrawl_api_key`, `~/.gsd/exa_api_key`) and record availability flags. No HTTP client code; presumed consumed by separately configured MCP servers.
+**Research**
 
-**agentskill.sh (not bundled):**
-- `/learn` command family is documented in `CLAUDE.md` / `README.md` but implemented by a separately installed plugin, not this repo.
+- The `websearch` route in `get-shit-done/bin/gsd-tools.cjs` calls `cmdWebsearch` in `get-shit-done/bin/lib/commands.cjs`. It uses Node fetch against `api.search.brave.com/res/v1/web/search` with `BRAVE_API_KEY` in a subscription header. Missing authorization returns an unavailable result.
+- `agents/gsd-research-orchestrator.md` declares host search and fetch tools and MCP access to Context7, Firecrawl and Exa. Tool declarations describe capabilities. A working connection depends on the host.
+
+**Version and dependency checks**
+
+- `hooks/gsd-check-update.js` reads the local fork manifest, optionally overridden by `GSD_UPDATE_SOURCE`. If it cannot determine a local version, it can query npm for the upstream package version. Compare this fork against its own checkout.
+- `agents/gsd-dependency-auditor.md` specifies registry-backed npm audit checks. The lockfile in `package-lock.json` contains development tooling and its transitive dependencies.
 
 ## Data Storage
 
-**Databases:**
-- None. All state is file-based.
+**Databases**
 
-**File Storage:**
-- Local filesystem only
-- `.planning/` - GSD state (STATE.md, PROJECT.md, ROADMAP.md, phases, codebase maps), committed
-- `.claude/agent-memory/`, `state/`, `context/` - gitignored
-- `~/.claude/metrics/costs.jsonl` - cost tracker output (`hooks/gsd-cost-tracker.js`)
-- `~/.claude/metrics/spawns.jsonl` - subagent spawn ledger (`hooks/gsd-spawn-tracker.js`)
+- No database driver or database service is required by `package.json`. The CLI persists project state through Node filesystem operations in `get-shit-done/bin/lib/state.cjs` and `get-shit-done/bin/lib/core.cjs`.
 
-**Caching:**
-- `$CLAUDE_CONFIG_DIR/cache/gsd-update-check.json` only
+**File Storage**
+
+- Use `planningPaths` in `get-shit-done/bin/lib/core.cjs`. The project and config remain in the root `.planning/`. State, roadmap, phases and requirements can resolve under `.planning/workstreams/<name>/` when a workstream is selected.
+- `get-shit-done/bin/lib/history.cjs` stores execution records in `.planning/history/executions.jsonl`. `get-shit-done/bin/lib/checkpoint.cjs` uses `CHECKPOINT.json` for session recovery. Check `.gitignore` before expecting runtime state in a clone.
+
+**Caching**
+
+- The detached update process in `hooks/gsd-check-update.js` uses the installed Codex `.cjs` script location to find `get-shit-done/VERSION` and write `cache/gsd-update-check.json` in the same target. A custom `CODEX_HOME` and a project `.codex/` can have separate caches.
+- For the `.js` hook, `hooks/gsd-check-update.js` checks project and global metadata and writes the cache under the detected global configuration directory. Set `GSD_UPDATE_SOURCE` to a local `package.json` in isolated checks and wait for the background writer before reading the result.
 
 ## Authentication & Identity
 
-**Auth Provider:**
-- None. Authentication belongs to the host AI runtime; optional search providers use operator-supplied API keys (`BRAVE_API_KEY`, `FIRECRAWL_API_KEY`, `EXA_API_KEY`). No accounts, sessions, or OAuth in this repo.
+**Auth Provider**
+
+- GitHub operations inherit the user's GitHub CLI session. `get-shit-done/bin/lib/harden-repo.cjs` checks authentication and resolves owner and name with `gh repo view`. A clone's local remote alone does not prove GitHub access.
+- Research credentials belong to the host or provider environment. `get-shit-done/bin/lib/init.cjs` checks availability during project initialization. Verify each caller separately, as the Brave client in `get-shit-done/bin/lib/commands.cjs` reads the environment directly.
 
 ## Monitoring & Observability
 
-**Error Tracking:**
-- None. Hooks write to stderr; most are fail-open, `hooks/gsd-config-protection.js` and `hooks/gsd-prompt-guard.js` block on policy violation.
+**Error Tracking**
 
-**Cost / Spawn Tracking:**
-- `hooks/gsd-cost-tracker.js` appends JSONL (timestamp, session, model, tokens, estimated USD) per `PostToolUse`; advisory, exits 0.
-- `hooks/gsd-spawn-tracker.js` appends JSONL per Task/Agent `PreToolUse`; advisory, exits 0.
+- `get-shit-done/bin/lib/core.cjs` sends structured diagnostic context to stderr when `GSD_DEBUG` is set. No hosted error tracker is declared in `package.json`.
 
-**Logs:**
-- Hook stdout/stderr; `GSD_DEBUG` enables diagnostics in `get-shit-done/bin/lib/core.cjs`
-- `hooks/gsd-statusline.js` renders the status bar; `hooks/gsd-context-monitor.js` tracks context usage
+**Logs**
+
+- `hooks/gsd-spawn-tracker.js` and `hooks/gsd-cost-tracker.js` append local JSONL records to `~/.claude/metrics/spawns.jsonl` and `~/.claude/metrics/costs.jsonl`. Cost entries are estimates tied to reported usage.
 
 ## CI/CD & Deployment
 
-**Hosting:**
-- npm registry (`get-shit-done-cc`); GitHub repo `UsernameTron/Pete-Gets-Shit-Done`
+**Hosting**
 
-**CI Pipeline (GitHub Actions, `.github/workflows/`):**
+- `bin/lib/install-core.js` selects a local coding host and installation directory. Claude, Gemini and Antigravity use `bin/lib/settings-hooks.js` to register their hooks in `settings.json`. `bin/lib/runtimes/opencode.js` copies the bundles but does not register settings hooks.
+- `bin/lib/runtimes/codex.js` installs only the update hook from `hooks/dist/gsd-check-update.js`. Its `SessionStart` command points to `get-shit-done/hooks/gsd-check-update.cjs`. Codex hook trust is reviewed separately in `/hooks`.
 
-| Workflow | Jobs | Trigger | Purpose |
-|----------|------|---------|---------|
-| `test.yml` | `test` (3-way matrix), `governance`, `docs-integrity` | push/PR to main, manual | Node tests with coverage, governance shell tests, doc-link validation |
-| `security-scan.yml` | `security` | PR to main | Prompt-injection, base64, secret scans; blocks committed `coverage/` |
-| `auto-label-issues.yml` | `add-triage-label` | issue opened | Adds `needs-triage` label |
+**CI Pipeline**
 
-- `test` matrix: ubuntu/Node 20 (full), ubuntu/Node 22 (full), macos/Node 22 (non-full). Full Node 22 runs also run `scripts/check-doc-drift.cjs` and upload an lcov artifact.
-- `governance`: runs `governance/tests/test_*.sh` (Python 3.x set up).
-- `docs-integrity`: `node scripts/validate-doc-links.cjs` on Node 22.
-- Scan scripts: `scripts/prompt-injection-scan.sh`, `scripts/base64-scan.sh`, `scripts/secret-scan.sh`.
-
-**Action pins:**
-
-| Action | Pin | Used in |
-|--------|-----|---------|
-| `actions/checkout` | SHA `34e114876b0b11c390a56381ad16ebd13914f8d5` (v4) | `test.yml`, `security-scan.yml` |
-| `actions/setup-node` | SHA `49933ea5288caeca8642d1e84afbd3f7d6820020` (v4) | `test.yml` |
-| `actions/setup-python` | `v5` tag | `test.yml` |
-| `actions/upload-artifact` | `v4` tag | `test.yml` |
-| `actions/github-script` | `v8` tag | `auto-label-issues.yml` |
-
-**Other GitHub config:** `.github/dependabot.yml` (npm, weekly), `.github/CODEOWNERS`, `.github/ISSUE_TEMPLATE/`, `.github/pull_request_template.md`. Branch protection requires 5 checks (per `CLAUDE.md`).
-
-## Plugin System
-
-Two bundled plugins under `plugins/`, each with `.claude-plugin/plugin.json`:
-
-| Plugin | Path | Version | Skills (SKILL.md count) |
-|--------|------|---------|-------------------------|
-| claude-mcp-ecosystem | `plugins/claude-mcp-ecosystem/` | 2.0.0 | 7 |
-| claude-code-factory | `plugins/claude-code-factory/` | 1.0.0 | 26 |
-
-Total 33 skills, matching `CLAUDE.md`.
-
-## Hook System
-
-Distributed hooks (`hooks/*.js`, built to `hooks/dist/`, wired by `bin/lib/settings-hooks.js`):
-
-| Hook | File | Event / matcher | Purpose |
-|------|------|-----------------|---------|
-| Check Update | `hooks/gsd-check-update.js` | `SessionStart` | Background npm version check |
-| Context Monitor | `hooks/gsd-context-monitor.js` | `PostToolUse`, `Bash\|Edit\|Write\|MultiEdit\|Agent\|Task`, 10s | Context window usage |
-| Cost Tracker | `hooks/gsd-cost-tracker.js` | `PostToolUse`, 10s | `costs.jsonl` metrics |
-| Prompt Guard | `hooks/gsd-prompt-guard.js` | `PreToolUse`, `Write\|Edit`, 5s | Blocks injection patterns from `lib/injection-patterns.json` (23 patterns) |
-| Config Protection | `hooks/gsd-config-protection.js` | `PreToolUse`, `Write\|Edit`, 5s | Exit 2 on 32 protected linter/formatter config filenames |
-| Spawn Tracker | `hooks/gsd-spawn-tracker.js` | `PreToolUse`, `Task\|Agent`, 5s | `spawns.jsonl` ledger |
-| Statusline | `hooks/gsd-statusline.js` | `statusLine` settings key | Status bar |
-
-Project-local hooks (`.claude/settings.json`, not distributed):
-- `Stop` -> `node .claude/hooks/lesson-capture-gate.cjs` - blocks session close if corrections were made without updating `tasks/lessons.md`
-- `SubagentStop` -> `bash scripts/gsd-agent-health-check.sh`
-
-## Agent and Command System
-
-- `agents/*.md` - 17 distributed agents; `agents/_archived/` holds 8 retired definitions (not installed)
-- `.claude/agents/*.md` - 3 project-scoped agents: `plugin-developer`, `test-runner`, `docs-sync`
-- `commands/gsd/*.md` - 68 slash commands; `get-shit-done/commands/gsd/` adds `checkpoint.md`, `daily.md`, `harden-repo.md`, `workstreams.md`. Commands are Markdown meta-prompts with YAML frontmatter.
-
-## Governance Layer
-
-- `governance/scripts/` - `health-check.sh`, `install-plugins.sh`, `scaffold-project.sh`
-- `governance/templates/` - global, project, context templates
-- `governance/tests/` - `test_health_check.sh`, `test_install.sh`, `test_install_plugins.sh`, `test_integration.sh`, `test_scaffold.sh`
-- Doc tooling: `scripts/validate-doc-links.cjs`, `scripts/check-doc-drift.cjs`
-
-## Webhooks & Callbacks
-
-**Incoming:** None
-
-**Outgoing:** None (Brave call is synchronous request/response)
+- `.github/workflows/test.yml` runs on main pushes, pull requests targeting main and manual dispatch. It covers Node tests, coverage, governance and link validation. The Ubuntu Node 22 job checks doc drift and uploads LCOV output.
+- `.github/workflows/security-scan.yml` checks pull requests targeting main for prompt injection, obfuscation, exposed secrets and tracked coverage output. `.github/workflows/auto-label-issues.yml` applies the `needs-triage` label to new issues.
+- No hosted application deployment job appears in `.github/workflows/`. These definitions establish configured checks only.
 
 ## Environment Configuration
 
-**Required env vars:**
-- None for core functionality. `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` is written into installed Claude Code settings for agent teams (checked by `governance/scripts/health-check.sh`).
+**Required env vars**
 
-**Optional env vars:**
-- `CLAUDE_CONFIG_DIR`, per-runtime `*_CONFIG_DIR` overrides, `GSD_WORKSTREAM`, `GSD_DEBUG`, `GSD_UPDATE_SOURCE`, `BRAVE_API_KEY`, `FIRECRAWL_API_KEY`, `EXA_API_KEY` (full list in `STACK.md`)
+- Local planning commands use filesystem configuration in `get-shit-done/bin/lib/core.cjs`. Optional controls include `GSD_WORKSTREAM` and `GSD_DEBUG`. Runtime path overrides include `CLAUDE_CONFIG_DIR` and `CODEX_HOME` in `bin/lib/paths.js`.
+- `bin/lib/paths.js` resolves global Codex installs through `--config-dir`, then `CODEX_HOME`, then `~/.codex/`. Local installs use the project `.codex/`. `bin/lib/codex-hooks-feature.js` respects explicit `features.hooks` and legacy `features.codex_hooks` opt-outs.
 
-**Secrets location:**
-- Operator shell environment or `~/.gsd/*_api_key` files; none in repo. CI scans via `scripts/secret-scan.sh`.
+**Secrets location**
+
+- `get-shit-done/bin/lib/config.cjs` detects the presence of `BRAVE_API_KEY`, `FIRECRAWL_API_KEY` and `EXA_API_KEY` or associated user files under `~/.gsd/`. Keep values outside project maps, reports and Git.
+
+## Webhooks & Callbacks
+
+**Incoming**
+
+- Host applications invoke local hooks. For example, `hooks/gsd-prompt-guard.js` consumes JSON on stdin before writes and can return a deny decision on stdout. No inbound HTTP listener was identified in `bin/`, `get-shit-done/bin/` or `hooks/`.
+- Fresh Codex registration in `bin/lib/runtimes/codex.js` uses `[[hooks.SessionStart]]` and `[[hooks.SessionStart.hooks]]` with a command handler in `config.toml`. The adapter uses `hooks.json` when that file exists or TOML cannot accept the nested array. Retain unrelated commands on reinstall and removal.
+
+**Outgoing**
+
+- The Brave request in `get-shit-done/bin/lib/commands.cjs` and GitHub operations in `get-shit-done/bin/lib/harden-repo.cjs` are client calls. No general outbound webhook dispatcher was identified in those runtime directories.
 
 ---
 
-*Integration audit: 2026-10-26*
+*Integration audit: 2026-12-15*

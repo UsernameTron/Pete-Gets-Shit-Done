@@ -1,120 +1,80 @@
 # Technology Stack
 
-**Analysis Date:** 2026-10-26
+**Analysis Date:** 2026-12-15
 
 ## Languages
 
-**Primary:**
-- JavaScript (CommonJS, `'use strict'`) - All runtime code: installer entry (`bin/install.js`) and its modules (`bin/lib/*.js`, `bin/lib/runtimes/*.js`, `bin/lib/converters/*.js`), hooks (`hooks/*.js`), core CLI (`get-shit-done/bin/gsd-tools.cjs`, `get-shit-done/bin/lib/*.cjs`), build/test scripts (`scripts/*.cjs`, `scripts/build-hooks.js`), tests (`tests/`)
+**Primary**
 
-**Secondary:**
-- Bash - Governance scripts and CI security scans (`governance/scripts/*.sh`, `governance/tests/test_*.sh`, `scripts/prompt-injection-scan.sh`, `scripts/base64-scan.sh`, `scripts/secret-scan.sh`, `scripts/ci-coverage-report.sh`, `scripts/gsd-agent-health-check.sh`, `.release-monitor.sh`)
-- Markdown - Core product content: commands (`commands/gsd/*.md`, 68 files), agents (`agents/*.md`, 17 files), workflows (`get-shit-done/workflows/`), templates (`get-shit-done/templates/`), skills (`plugins/*/skills/*/SKILL.md`)
-- JSON - Pattern data (`lib/injection-patterns.json`, `lib/ci-patterns.json`), plugin manifests (`plugins/*/.claude-plugin/plugin.json`)
-- Python - No `.py` files. Only inline `python3 -c "import json; ..."` assertions in governance shell scripts/tests; `actions/setup-python` provisions it for the CI `governance` job.
+- Use CommonJS JavaScript for the installer in `bin/install.js`, the CLI in `get-shit-done/bin/gsd-tools.cjs`, and standalone hooks in `hooks/`. The package targets Node.js 20 or later in `package.json`.
+- Keep agent and workflow behavior in Markdown. For example, `commands/gsd/confidence.md` defines command metadata and points to `get-shit-done/workflows/confidence.md`. Agent tool grants live in frontmatter such as `agents/gsd-research-orchestrator.md`.
+
+**Secondary**
+
+- Bash and Python 3 support the governance tests in `governance/tests/test_install.sh`. GitHub Actions jobs use YAML in `.github/workflows/test.yml`.
+- Use the existing frontmatter helpers in `get-shit-done/bin/lib/frontmatter.cjs` for planning documents. `bin/lib/codex-config.js` manages Codex TOML roles. Use `bin/lib/toml.js` and `bin/lib/toml-lexer.js` for dotted paths, quoted keys and multiline strings. Incomplete dotted keys must remain unrecognized so cleanup preserves the user text.
 
 ## Runtime
 
-**Environment:**
-- Node.js >= 20.0.0 (`engines` in `package.json`)
-- CI matrix (`.github/workflows/test.yml`): ubuntu-latest Node 20 and 22 (full suite), macos-latest Node 22 (non-full suite)
+**Environment**
 
-**Package Manager:**
-- npm (lockfileVersion 3)
-- Lockfile: `package-lock.json` present (82 `resolved` entries, all transitive dev tooling)
+- `package.json` identifies this fork as `get-shit-done-cc` 1.30.0. Its executable maps to `bin/install.js`. Project commands use the separate CLI in `get-shit-done/bin/gsd-tools.cjs`.
+- Use Node 22 for local verification. The measured toolchain is Node 22.21.1 and npm 10.9.4. `package-lock.json` restricts c8 and minimatch to Node 20 or Node 22 and above. For coverage changes, check both supported CI versions.
+
+**Package Manager**
+
+- npm owns the version 3 lockfile in `package-lock.json`. CI installs the locked development tools with `npm ci` in `.github/workflows/test.yml`.
 
 ## Frameworks
 
-**Core:**
-- No application framework. CLI tool / meta-prompting system published as npm package `get-shit-done-cc` version `1.30.0` (`package.json`).
+**Core**
 
-**Testing:**
-- Node.js built-in test runner (`node:test`), launched via `scripts/run-tests.cjs`
-- Node.js built-in `assert`
-- c8 ^11.0.0 - V8 coverage; config in `.c8rc.json`
+- The runtime uses built-in Node modules. The registry in `bin/lib/install-core.js` dispatches to Claude Code, OpenCode, Gemini, Codex, Copilot, Antigravity, Cursor and Windsurf adapters in `bin/lib/runtimes/`.
 
-**Build/Dev:**
-- esbuild ^0.28.1 (devDependency)
-- `scripts/build-hooks.js` - copies `hooks/*.js` to `hooks/dist/` with `vm.Script` syntax validation; run by `prepublishOnly`
+**Testing**
+
+- `scripts/run-tests.cjs` discovers top-level `tests/*.test.cjs` for the Node test runner. The separate `scripts/run-e2e-tests.cjs` discovers `tests/e2e/*.test.cjs`. Run both suites. Use `npm run test:e2e:smoke` for a subset of the end-to-end tests.
+- `package.json` sets c8 line floors at 90% overall, 80% per file and 95% for `get-shit-done/bin/lib/security.cjs`. `.c8rc.json` includes unexecuted source files and excludes generated hooks and tests. Only the full Ubuntu matrix jobs enforce thresholds in `.github/workflows/test.yml`.
+
+**Build/Dev**
+
+- `npm run build:hooks` invokes `scripts/build-hooks.js`. It checks JavaScript syntax with Node's `vm.Script`, copies seven listed hooks into `hooks/dist/`, stamps the package version and inlines `lib/injection-patterns.json` into the prompt guard.
+- Edit the sources in `hooks/`. Rebuild and compare the generated files. A missing source raises a warning and skips that hook in `scripts/build-hooks.js`.
 
 ## Key Dependencies
 
-**Critical (devDependencies only; zero production dependencies):**
-- `c8` ^11.0.0 - coverage
-- `esbuild` ^0.28.1 - hook build tooling
+**Critical**
 
-**Runtime (Node.js built-ins only):**
-- `fs`, `path`, `os` - installer, hooks, core libs
-- `readline` - interactive installer prompts
-- `crypto`, `child_process` - `get-shit-done/bin/lib/core.cjs`, `commands.cjs`, `harden-repo.cjs`, `uat-runner.cjs`; `hooks/gsd-check-update.js` (spawn + `execSync`)
-- `vm` - `scripts/build-hooks.js`
-- Global `fetch` (Node 20+) - Brave Search call in `get-shit-done/bin/lib/commands.cjs`
-- Hand-written TOML handling for Codex config: `bin/lib/toml.js`, `bin/lib/toml-lexer.js`, `bin/lib/codex-config.js` (no TOML package)
+- `package.json` has zero production dependencies. Keep CLI and hook imports usable in the host runtime without the development installation.
+
+**Infrastructure**
+
+- `package-lock.json` pins c8 11.0.0 for coverage and esbuild 0.28.1 as a development tool. `scripts/build-hooks.js` uses built-ins for the hook build. The lock also resolves cross-spawn 7.1.2 and semver 7.8.6.
+- `package.json` scopes two overrides to `test-exclude@8.0.0`, selecting glob 14.0.9 and minimatch 11.0.13. Both exceed its declared major ranges in `package-lock.json`. When updating the parent, recheck file selection against `.c8rc.json`, run both npm audit scopes and compare per-file coverage under Node 20 and 22.
 
 ## Configuration
 
-**Environment (read via `process.env`, verified in source):**
-- `CLAUDE_CONFIG_DIR`, `CLAUDE_SESSION_ID`, `CLAUDE_MODEL`, `CLAUDE_PROJECT_DIR` - hooks (`hooks/gsd-check-update.js`, `hooks/gsd-statusline.js`, `hooks/gsd-cost-tracker.js`, `hooks/gsd-context-monitor.js`)
-- Per-runtime config dir overrides in `bin/lib/runtimes/*.js`: `GEMINI_CONFIG_DIR`, `OPENCODE_CONFIG_DIR`, `OPENCODE_CONFIG`, `XDG_CONFIG_HOME`, `CODEX_HOME`, `COPILOT_CONFIG_DIR`, `CURSOR_CONFIG_DIR`, `WINDSURF_CONFIG_DIR`, `ANTIGRAVITY_CONFIG_DIR`
-- `GSD_WORKSTREAM` - active workstream selector (`get-shit-done/bin/gsd-tools.cjs`, `get-shit-done/bin/lib/*.cjs`)
-- `GSD_DEBUG` - stderr diagnostics (`get-shit-done/bin/lib/core.cjs`)
-- `GSD_TEST_MODE` - skips installer main flow so tests can import it (`bin/install.js`)
-- `GSD_UPDATE_SOURCE` - overrides fork package path in `hooks/gsd-check-update.js`
-- `WSL_DISTRO_NAME` - WSL detection in `bin/install.js`
-- `BRAVE_API_KEY`, `FIRECRAWL_API_KEY`, `EXA_API_KEY` - optional research providers (see `INTEGRATIONS.md`)
-- `NODE_V8_COVERAGE` - propagated by `scripts/run-tests.cjs` / `scripts/run-e2e-tests.cjs` for c8
-- No `.env` files in the repository
-- No linter/formatter/tsconfig/`.nvmrc` config in repo by design: `hooks/gsd-config-protection.js` blocks Write/Edit to 32 protected config filenames (`PROTECTED_FILES` set).
+**Environment**
 
-**Build:**
-- `package.json` - manifest, scripts, `files` allowlist (`bin`, `commands`, `get-shit-done`, `agents`, `hooks/dist`, `scripts`, `governance`, `plugins`)
-- `.c8rc.json` - includes `get-shit-done/bin/lib/*.cjs`, `get-shit-done/bin/gsd-tools.cjs`, `bin/install.js`, `bin/lib/**/*.js`, `hooks/*.js`, `scripts/build-hooks.js`, `.claude/hooks/lesson-capture-gate.cjs`, `scripts/validate-doc-links.cjs`, `scripts/check-doc-drift.cjs`; excludes `hooks/dist/**`, `tests/**`; `all: true`
-- `.secretscanignore`, `.base64scanignore` - scan allowlists for CI scripts
+- Resolve local and global install destinations through `bin/lib/install-core.js` and `bin/lib/paths.js`. Global configuration respects an explicit directory first, then runtime-specific environment settings and defaults.
+- `get-shit-done/bin/lib/config.cjs` reads user defaults from `~/.gsd/defaults.json`. `get-shit-done/bin/lib/core.cjs` loads project settings from `.planning/config.json` and resolves workstream-specific paths. The project config and phase directory are ignored in `.gitignore`.
 
-**npm Scripts:**
-```bash
-npm run setup                # node bin/setup-from-clone.js
-npm run build:hooks          # node scripts/build-hooks.js
-npm test                     # node scripts/run-tests.cjs
-npm run test:coverage        # c8 text + json
-npm run test:coverage:full   # c8 text + lcov + json
-npm run test:e2e             # node scripts/run-e2e-tests.cjs
-npm run test:e2e:smoke       # smoke subset
-```
+**Build**
+
+- Use `package.json` for commands, `scripts/build-hooks.js` for the hook list and `.github/workflows/test.yml` for platform coverage and documentation checks. No dedicated lint or type-check script is declared in `package.json`.
 
 ## Platform Requirements
 
-**Development:**
-- Node.js >= 20.0.0, npm, Git
-- No native compilation
+**Development**
 
-**Production / Distribution:**
-- Published to npm as `get-shit-done-cc`; bin `get-shit-done-cc` -> `bin/install.js`
-- Installed into AI runtime config directories (see below)
-- CI-tested: Linux and macOS only
+- Use Git and Node with npm. The CI matrix in `.github/workflows/test.yml` covers Ubuntu on Node 20 and 22 and macOS on Node 22. Governance checks require Bash and Python 3.
+- Keep verification in a disposable checkout with isolated runtime directories. `scripts/run-tests.cjs` redirects the home directory, but `tests/build-hooks.test.cjs` also rebuilds `hooks/dist/` and temporarily renames a source hook in the checkout.
 
-## Supported AI Runtimes
+**Production**
 
-Installer modules live in `bin/lib/runtimes/<runtime>.js` with format converters in `bin/lib/converters/<runtime>.js` (shared helpers in `bin/lib/converters/shared.js`):
-
-| Runtime | Flag |
-|---------|------|
-| Claude Code | `--claude` |
-| OpenCode | `--opencode` |
-| Gemini CLI | `--gemini` |
-| Codex CLI | `--codex` |
-| GitHub Copilot | `--copilot` |
-| Antigravity | `--antigravity` |
-| Cursor | `--cursor` |
-| Windsurf | `--windsurf` |
-| All | `--all` |
-
-Flag parsing: `bin/lib/cli-options.js`. Hook wiring: `bin/lib/settings-hooks.js`, `bin/lib/settings.js`. Gemini and Antigravity use `BeforeTool`/`AfterTool` instead of `PreToolUse`/`PostToolUse`.
-
-## Core Runtime Location
-
-Core CLI logic is at `get-shit-done/bin/lib/*.cjs` (23 modules, e.g. `core.cjs`, `security.cjs`, `history.cjs`, `model-profiles.cjs`, `state.cjs`, `phase.cjs`, `verify.cjs`, `workstream.cjs`), entered via `get-shit-done/bin/gsd-tools.cjs`. Repo-root `lib/` holds only `lib/injection-patterns.json` and `lib/ci-patterns.json`.
+- The distribution target is a local coding host. Select the matching adapter in `bin/lib/runtimes/`. For Codex, `bin/lib/runtimes/codex.js` stages the built update hook as `get-shit-done/hooks/gsd-check-update.cjs` before `bin/lib/manifest.js` hashes the payload. The CommonJS extension keeps the script usable in an ES module host.
+- The Claude-specific setup entry in `bin/setup-from-clone.js` writes host configuration, so keep it separate from verification.
 
 ---
 
-*Stack analysis: 2026-10-26*
+*Stack analysis: 2026-12-15*

@@ -1,167 +1,131 @@
 # Testing Patterns
 
-**Analysis Date:** 2026-10-26
-
-Live counts: run `npm test` (do not copy numbers into docs; `scripts/check-doc-drift.cjs` guards the ones in `CLAUDE.md`/`README.md`).
+**Analysis Date:** 2026-12-15
 
 ## Test Framework
 
-**Runner:**
-- Node built-in `node:test`. No Jest/Vitest config. Requires Node >= 20.
-- `scripts/run-tests.cjs` lists `tests/*.test.cjs` (non-recursive, sorted) and spawns `node --test <files>`. Glob resolution is in JS so it works on Windows. Subdirectories such as `tests/e2e/` are NOT part of `npm test`.
-- Hermetic sandbox: the runner sets `HOME` and `USERPROFILE` to a throwaway temp dir and blanks `CLAUDE_CONFIG_DIR`, so installer tests never touch the real `~/.claude`. Keep any new test that runs the installer or hooks compatible with this (never read the real home).
-- `scripts/run-e2e-tests.cjs` runs `tests/e2e/*.test.cjs`; `--smoke` restricts to `tests/e2e/*.smoke.test.cjs`.
+`package.json` requires Node.js 20 or later. The suites use the built-in `node:test` runner with `node:assert` or `node:assert/strict`. The coverage tool is c8 11.0.0 in `package-lock.json`. Run from the repository root in an isolated checkout, with a disposable home directory and runtime config overrides cleared.
 
-**Assertion library:** `node:assert` (`assert.strictEqual`, `assert.ok`, `assert.deepStrictEqual`, `assert.match`) or `node:assert/strict` (newer files, hooks, e2e).
-
-**Run commands:**
 ```bash
-npm test                      # full unit/integration suite
-npm run test:coverage         # c8, text + json reporters
-npm run test:coverage:full    # adds lcov (used by CI)
-npm run test:e2e              # tests/e2e/*
-npm run test:e2e:smoke        # smoke subset
-node --test tests/phase.test.cjs   # single file
+npm ci
+npm run build:hooks
+npm test
+npm run test:e2e
+npm run test:coverage:full
+npm run coverage:check
+node scripts/check-doc-drift.cjs --json
+for t in governance/tests/test_*.sh; do bash "$t" || exit 1; done
 ```
+
+Run these commands serially. `tests/build-hooks.test.cjs` removes and recreates `hooks/dist/`, temporarily renames a hook and writes invalid syntax into `hooks/gsd-config-protection.js` to test build failures. `scripts/check-doc-drift.cjs` can launch the suite again to measure test counts.
+
+**Reporting.** Follow `CLAUDE.md` and take pass totals from the run under review. Keep the two Node versions and repeated coverage runs separate. The smoke suite is a subset of the end-to-end suite. Report the five `governance/tests/test_*.sh` scripts separately from the Node tests. Record measured results in `.planning/CONFIDENCE.md`.
 
 ## Test File Organization
 
-**Location:** flat in `tests/`, one file per module/feature, named `<topic>.test.cjs`. Examples: `tests/phase.test.cjs`, `tests/security.test.cjs`, `tests/prompt-guard-hook.test.cjs`, `tests/architecture.test.cjs`, `tests/install-cli-matrix.test.cjs`.
-
-```
-tests/
-├── *.test.cjs         # run by npm test
-├── helpers.cjs        # runGsdTools, createTempProject, createTempGitProject, cleanup
-├── hook-helpers.cjs   # runHook and temp-config helpers for hooks
-├── fixtures/          # static corpora (doc-drift, doc-links, layer1-false-positives.jsonl)
-└── e2e/               # *.test.cjs + assertions.cjs, fixtures.cjs, mock-layer.cjs
-```
-
-Naming conventions:
-- `<module>.test.cjs` for lib modules.
-- `<hook>-hook.test.cjs` for hooks.
-- `install-*.test.cjs` and `<runtime>-install.test.cjs` for installer paths.
-- `integ-*.test.cjs` for cross-component tests.
-- `e2e/*.smoke.test.cjs` for smoke subset.
+- `scripts/run-tests.cjs` sorts and runs only the 97 top-level `tests/*.test.cjs` files. Its child process uses a temporary `HOME` and `USERPROFILE` and clears `CLAUDE_CONFIG_DIR`. Other environment variables are inherited.
+- `scripts/run-e2e-tests.cjs` discovers 11 `tests/e2e/*.test.cjs` files separately and inherits the caller environment. `npm run test:e2e:smoke` narrows this to `*.smoke.test.cjs`.
+- `tests/helpers.cjs` supplies repository and CLI helpers. `tests/e2e/fixtures.cjs`, `tests/e2e/assertions.cjs` and `tests/e2e/mock-layer.cjs` serve the end-to-end suite.
+- `governance/tests/test_*.sh` runs independently of the Node runners. Match `.github/workflows/test.yml` when adding shell checks.
 
 ## Test Structure
 
-**Suite organization (default pattern):**
-```javascript
+Use `describe` to group a command and `test` or `it` for observable behavior. Set up a new temporary project for each mutating case, then remove it in `afterEach`. This abbreviated pattern follows `tests/uat.test.cjs`.
+
+```js
 const { describe, test, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert');
 const { runGsdTools, createTempProject, cleanup } = require('./helpers.cjs');
 
-describe('phases list command', () => {
+describe('audit-uat command', () => {
   let tmpDir;
   beforeEach(() => { tmpDir = createTempProject(); });
   afterEach(() => { cleanup(tmpDir); });
 
-  test('empty phases directory returns empty array', () => {
-    const result = runGsdTools('phases list', tmpDir);
-    assert.ok(result.success, `Command failed: ${result.error}`);
+  test('an empty project has no pending items', () => {
+    const result = runGsdTools(['audit-uat', '--raw'], tmpDir);
+    assert.ok(result.success, result.error);
     const output = JSON.parse(result.output);
-    assert.deepStrictEqual(output.directories, []);
+    assert.deepStrictEqual(output.results, []);
+    assert.strictEqual(output.summary.total_items, 0);
+    assert.strictEqual(output.skipped, undefined);
   });
 });
 ```
 
-**Rules:**
-- Use `describe` + `test` (or `it`; both appear, `it` mostly in hook/e2e tests). Include a `/** ... */` header naming the unit under test.
-- Always create state in temp dirs and remove it in `afterEach`/`after`.
-- Include a failure message on `assert.ok(result.success, ...)` showing `result.error`.
-- Test names describe behaviour: `'rejects ../ traversal escaping base'`.
-
-## CLI and Hook Testing (no mocks, real child processes)
-
-**CLI:** `runGsdTools(args, cwd, env)` in `tests/helpers.cjs` spawns `get-shit-done/bin/gsd-tools.cjs` and returns `{ success, output, error }`. Pass an array for shell-safe args (`execFileSync`), a string for shell-interpreted. Pass `{ HOME: cwd }` as env when asserting config values a developer's `~/.gsd/defaults.json` could override.
-
-**Hooks:** `runHook(hookPath, stdinObj, { env, cwd })` in `tests/hook-helpers.cjs` pipes JSON to stdin and returns `{ exitCode, stdout, stderr }`:
-```javascript
-const result = runHook(HOOK_PATH, { tool_name: 'Write', tool_input: { file_path: '/project/.planning/STATE.md', content: '...' } });
-assert.equal(result.exitCode, 2);   // 2 = block, 0 = allow
-```
-
-**Installer:** `tests/install-cli-matrix.test.cjs` drives `bin/install.js` with `spawnSync`, using a `sandboxEnv(home, extra)` that sets a fresh `HOME`/`USERPROFILE` and deletes runtime override env vars (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `OPENCODE_CONFIG_DIR`, `XDG_CONFIG_HOME`, `GSD_TEST_MODE`, etc.). It iterates `ALL_RUNTIMES` (claude, opencode, gemini, codex, copilot, antigravity, cursor, windsurf) for install/uninstall. Reuse this `run()`/`sandboxEnv()` pattern for new installer CLI cases. Children's coverage is collected because c8 propagates `NODE_V8_COVERAGE`.
-
-**Installer unit tests:** `tests/install-coverage-utils.test.cjs`, `-converters`, `-governance` require modules from `bin/lib/` directly (e.g. `require('../bin/lib/settings')`) or set `GSD_TEST_MODE` so `bin/install.js` exports internals instead of running.
-
 ## Mocking
 
-**Framework:** none; no sinon/jest. Mocking is rare and manual: save the original, replace, restore in `afterEach`.
+Use local stubs for external calls. In `tests/commands.test.cjs`, the web search suite saves and restores the original fetch function and captures CLI output. An example failure stub is shown below.
 
-```javascript
-beforeEach(() => {
-  origFetch = global.fetch;
-  origWriteSync = fs.writeSync;
-  captured = '';
-  fs.writeSync = (fd, data) => { if (fd === 1) captured += data; return Buffer.byteLength(String(data)); };
-});
-afterEach(() => { global.fetch = origFetch; fs.writeSync = origWriteSync; });
+```js
+global.fetch = async () => {
+  throw new Error('Network timeout');
+};
 ```
-(from `tests/commands.test.cjs`, capturing `output()` which writes via `fs.writeSync(1, ...)`).
 
-**What to mock:** `global.fetch` for network calls; `fs.writeSync` to capture stdout/stderr; environment variables (save/restore `process.env.X`).
-
-**What NOT to mock:** the filesystem (use real temp dirs), git (use `createTempGitProject`), the CLI or hooks (spawn them).
-
-**E2E mock layer:** `tests/e2e/mock-layer.cjs` provides stateless factories (`mockSubagent(name, canned)` returns `{ calls, invoke }`, plus a context builder). No module-level mutable state; each call returns fresh objects.
+For multi-step scenarios, `tests/e2e/mock-layer.cjs` exposes helpers for deterministic responses and tracking calls. Keep real parsing, CLI dispatch and filesystem reads in integration tests. `tests/e2e/milestone-lifecycle.test.cjs` uses `execFileSync` and parses the emitted JSON, with a 15-second subprocess timeout.
 
 ## Fixtures and Factories
 
-- `createTempDir`, `createTempProject` (creates `.planning/phases`), `createTempGitProject` (git init, local identity, `commit.gpgsign false`, one commit) in `tests/helpers.cjs`. Always `cleanup(dir)` them.
-- `tests/e2e/fixtures.cjs`: `createEmptyProject`, `createMidMilestoneProject`, `fixtureCleanup`.
-- `tests/e2e/assertions.cjs`: `assertSuccess`, `assertFailure`, `assertFileExists`, `assertFileContains`, `assertValidFrontmatter` (wrap `node:assert/strict` with richer messages).
-- Static corpora in `tests/fixtures/` (see `tests/fixtures/README.md`; `layer1-false-positives.jsonl` is the regression corpus for `.claude/hooks/lesson-capture-gate.cjs`).
-- Installer tests allocate temp dirs through a `tmp()` helper tracking `tmpDirs` and remove them in a top-level `after()`.
+Choose helpers in `tests/helpers.cjs` according to the precondition.
+
+| Helper | Initial state |
+| --- | --- |
+| `createTempDir()` | Empty temporary directory |
+| `createTempProject()` | Temporary project with `.planning/phases/` |
+| `createTempGitProject()` | Temporary Git repository with a committed project document |
+
+Use `tests/e2e/fixtures.cjs` to model milestone progress. For example, `tests/e2e/milestone-lifecycle.test.cjs` uses its own CLI helper and registers `fixtureCleanup()` in teardown.
+
+```js
+const dir = createMidMilestoneProject();
+const result = runGsdTools(['init', 'new-milestone'], dir);
+```
+
+Keep link validation cases under `tests/fixtures/doc-links/` and coverage and numeric drift cases under `tests/fixtures/doc-drift/`. `tests/fixtures/README.md` documents the regression corpus for the lesson-capture hook.
 
 ## Coverage
 
-**Tool:** `c8` configured in `.c8rc.json`.
-- Included: `get-shit-done/bin/lib/*.cjs`, `get-shit-done/bin/gsd-tools.cjs`, `bin/install.js`, `bin/lib/**/*.js`, `hooks/*.js`, `scripts/build-hooks.js`, `.claude/hooks/lesson-capture-gate.cjs`, `scripts/validate-doc-links.cjs`, `scripts/check-doc-drift.cjs`.
-- Excluded: `hooks/dist/**`, `tests/**`. `all: true` counts untested files.
-- Targets (project policy in `CLAUDE.md`): 90% overall, 80% per module, 95% for security-critical modules (`security.cjs`, input validation). `scripts/ci-coverage-report.sh` warns below an 80% line threshold (`THRESHOLD=80`) and summarizes `coverage/coverage-summary.json`.
-- Check per-module numbers, not just the total.
-- CI (`.github/workflows/test.yml`): ubuntu Node 20 and 22 run the full coverage suite; macOS Node 22 runs the reduced `test:coverage`. `scripts/check-doc-drift.cjs` runs in the `test` job (needs coverage run within the last hour). The `governance` and `docs-integrity` jobs are separate required checks.
+`npm run test:coverage` produces terminal output and `coverage/coverage-final.json`. `npm run test:coverage:full` also emits LCOV and JSON summary data. The `coverage:check` script in `package.json` enforces line coverage of 90% overall, 80% per file and 95% for `get-shit-done/bin/lib/security.cjs`.
+
+`.c8rc.json` includes the runtime, installer, hook sources, project lesson hook and selected scripts. It includes unexecuted files in scope and excludes tests and generated hook bundles. End-to-end and governance counts remain separate.
+
+**Verify scope as well as thresholds.** Compare repository-relative paths in `coverage/coverage-summary.json` between Node 20 and Node 22 when changing the `test-exclude` overrides in `package.json`. The local runs include 69 files and reach 100% line coverage for `get-shit-done/bin/lib/security.cjs`. Inspect the lowest file separately from the aggregate. Use the fresh JSON summary for exact percentages.
 
 ## Test Types
 
-**Unit / module tests:** call lib functions or the CLI per command (`tests/phase.test.cjs`, `state`, `roadmap`, `milestone`, `config`, `frontmatter`, `security`).
-
-**Structural/contract tests:** assert repo invariants, e.g. `tests/architecture.test.cjs` (layer boundaries by scanning `require()` calls), `tests/hook-registration-contract.test.cjs`, `tests/agent-frontmatter.test.cjs`, `tests/enforcement-contracts.test.cjs`, `tests/claude-md.test.cjs`, `tests/check-doc-drift.test.cjs`.
-
-**Security tests:** `tests/security.test.cjs`, `tests/security-hardening-v2.2.test.cjs`, `tests/prompt-injection-scan.test.cjs`, `tests/security-scan.test.cjs`, and per-hook suites (`prompt-guard-hook`, `config-protection-hook`, `cost-tracker-hook`, `context-monitor-hook`).
-
-**Integration:** `tests/integ-*.test.cjs`, `tests/plugin-integration.test.cjs`, installer suites (`install-cli-matrix`, `*-install`, `multi-runtime-select`, `runtime-converters`).
-
-**E2E:** `tests/e2e/*` pipeline scenarios (new-project, plan-execute, verify-ship, milestone lifecycle, failure modes), run separately via `npm run test:e2e`.
+- **Unit.** Exercise parsing helpers or errors directly, as in `tests/workstream.test.cjs`.
+- **Integration.** Run real CLI arguments against temporary directories with `tests/helpers.cjs` and verify the response and resulting files.
+- **End-to-end.** Test command sequences and milestone states using `tests/e2e/pipeline-plan-execute.test.cjs` and `tests/e2e/milestone-lifecycle.test.cjs`.
+- **CI.** `.github/workflows/test.yml` runs the main suite under coverage on Ubuntu with Node 20 and 22 and macOS with Node 22. Ubuntu enforces thresholds. Ubuntu Node 22 checks numeric drift. Governance and link validation run in separate jobs. Use the workflow's documented exclusions for link fixtures and archived planning documents. The E2E runner needs a separate invocation.
 
 ## Common Patterns
 
-**Error/exit-code testing:**
-```javascript
-const r = run(['--global', '--local'], { cwd });
-assert.strictEqual(r.status, 1);
-assert.match(r.stderr, /Cannot specify both --global and --local/);
+**Codex startup.** `tests/codex-config.test.cjs` sets `GSD_TEST_MODE` before importing `bin/install.js`. Its local and global fixtures exercise the installer in a temporary project with spaces, an apostrophe and a dollar sign in its path. Use a conflicting host directory and a package with `type` set to `module` to detect path and module errors.
+
+1. Read the nested `SessionStart` handler from the generated `config.toml`. Check the installed `get-shit-done/hooks/gsd-check-update.cjs` version and SHA-256 against `gsd-file-manifest.json`.
+2. Run that generated command from a nested directory. Point `GSD_UPDATE_SOURCE` at a local package fixture. Poll for complete JSON in the target’s `cache/gsd-update-check.json` for up to five seconds because the checker detaches. Check both version fields, the source and the absence of writes to the competing host.
+3. Reinstall and verify one registration and cleared cache. Uninstall and verify the user’s package and unrelated hook remain intact. Cover existing `hooks.json`, legacy TOML, opt-outs, user agent settings and trust settings with separate cases.
+4. In `tests/install-lib-branches.test.cjs`, distinguish incomplete dotted keys and table headers from dots inside a quoted key such as `["agents.gsd-personal"]`. Assert exact preservation of malformed lines on either side of the managed block with LF and CRLF endings.
+
+
+For a focused run, use `node --test tests/uat.test.cjs`. For documentation drift, `scripts/check-doc-drift.cjs` requires coverage data less than an hour old. The checker exits with status 2 when coverage is absent or stale.
+
+**Async testing.** Await the command before parsing captured output. The following excerpt from `tests/commands.test.cjs` pairs with the failure stub above.
+
+```js
+await cmdWebsearch('test query', {}, false);
+const output = JSON.parse(captured);
+assert.strictEqual(output.available, false);
+assert.strictEqual(output.error, 'Network timeout');
 ```
 
-**Result-object validators:**
-```javascript
-const result = validatePath('../../etc/passwd', base);
-assert.ok(!result.safe);
-assert.ok(result.error.includes('escapes allowed directory'));
+**Error testing.** For a thrown validation error, match the reason as in `tests/workstream.test.cjs`. For a subprocess failure, check `result.success` and `result.error` from `tests/helpers.cjs`.
+
+```js
+assert.throws(() => migrateToWorkstreams(tmpDir, ''), /Invalid workstream name/);
 ```
-
-**Async:** declare `test('...', async () => { await cmdWebsearch(...); })`; restore globals in `afterEach`.
-
-## Adding Tests
-
-- New lib module or command: create `tests/<module>.test.cjs`, use `runGsdTools` with `createTempProject`.
-- New hook: `tests/<hook>-hook.test.cjs` using `runHook`; cover allow, block, and malformed stdin.
-- New installer behaviour: add cases to `tests/install-cli-matrix.test.cjs` or a new `install-*.test.cjs`; always sandbox `HOME`.
-- New module under `get-shit-done/bin/lib/`: check it fits a layer in `tests/architecture.test.cjs` (unlisted files are Layer 3).
-- Add new source paths to `.c8rc.json` `include` if they sit outside the existing globs.
 
 ---
 
-*Testing analysis: 2026-10-26*
+*Testing analysis: 2026-12-15*

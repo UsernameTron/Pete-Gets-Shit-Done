@@ -1,115 +1,99 @@
 # Codebase Structure
 
-**Analysis Date:** 2026-10-26
+**Analysis Date:** 2026-12-15
 
 ## Directory Layout
 
-```
+```text
 Pete-Gets-Shit-Done/
-├── bin/                      # Installer
-│   ├── install.js            # ~360-line CLI entry (npm "bin")
-│   ├── setup-from-clone.js   # `npm run setup`
-│   └── lib/                  # Installer modules (CommonJS .js)
-│       ├── install-core.js, install-steps.js, uninstall-steps.js
-│       ├── runtimes/         # claude, opencode, gemini, codex, copilot, antigravity, cursor, windsurf
-│       ├── converters/       # per-runtime converters + shared.js
-│       └── manifest.js, settings.js, settings-hooks.js, toml.js, toml-lexer.js,
-│           codex-config.js, codex-hooks-feature.js, governance.js, copy.js,
-│           paths.js, attribution.js, copilot-instructions.js, cli-options.js, colors.js
-├── get-shit-done/            # Core payload installed into runtimes
-│   ├── bin/gsd-tools.cjs     # CLI router (dispatch tables)
-│   ├── bin/lib/*.cjs         # 23 CLI modules (layered)
-│   ├── commands/gsd/         # 4 extra command prompts
-│   ├── workflows/            # 76 workflow prompts
-│   ├── references/           # shared reference docs (19)
-│   └── templates/            # file templates (+ codebase/, research-project/)
-├── commands/gsd/             # 68 slash-command prompts
-├── agents/                   # 17 gsd-*.md agents; _archived/ retired
-├── hooks/                    # hook sources; dist/ = shipped copies
-├── lib/                      # data only: injection-patterns.json, ci-patterns.json
-├── governance/               # templates/, scripts/*.sh, tests/*.sh
-├── plugins/                  # claude-code-factory, claude-mcp-ecosystem
-├── scripts/                  # build/CI/scan tooling
-├── references/               # repo-level design docs (3)
-├── tests/                    # node:test suites (*.test.cjs), e2e/, fixtures/, routing/
-├── docs/                     # user + technical docs
-├── tasks/                    # todo.md, lessons.md, session reports
-├── _absorbed/                # retired/merged skills kept for reference
-├── .claude/                  # project agents (agents/), settings.json, worktrees
-├── .planning/                # GSD project state (STATE, ROADMAP, codebase/ ...)
-└── package.json, CLAUDE.md, README.md, CHANGELOG.md, CONTRIBUTING.md, SECURITY.md
+├── bin/                    Installer and clone setup
+│   └── lib/                Host adapters, conversions and shared install steps
+├── commands/gsd/           User-facing Markdown commands
+├── agents/                 Active agent definitions and archived roles
+├── get-shit-done/          Payload copied into a host configuration directory
+│   ├── bin/                CLI router and CommonJS operations
+│   ├── workflows/          Host procedures
+│   ├── references/         Reusable instructions
+│   └── templates/          Planning artifact formats
+├── hooks/                  Host event scripts and dist/ output
+├── lib/                    Shared pattern data
+├── governance/             Templates, setup scripts and shell tests
+├── plugins/                Extension packages
+├── scripts/                Build, test and documentation tools
+├── tests/                  Node tests, fixtures and end-to-end checks
+├── docs/                   Operational handoff and reference documents
+├── .github/workflows/      Continuous integration
+├── .planning/              Project records and generated maps
+└── package.json            Executable mapping, scripts and package contents
 ```
 
 ## Directory Purposes
 
-**`bin/lib/`:**
-- Purpose: Installer implementation, split from the former monolithic `install.js`.
-- Key files: `bin/lib/install-core.js` (RUNTIMES table, `install`/`uninstall`), `bin/lib/install-steps.js`, `bin/lib/runtimes/claude.js`.
-
-**`get-shit-done/bin/lib/`:**
-- Purpose: Runtime CLI logic. Layer map in `tests/architecture.test.cjs`.
-- Key files: `core.cjs` (1753 lines, shared utils/git/output), `init.cjs` (1973, workflow init contexts), `state.cjs`, `phase.cjs`, `verify.cjs`, `commands.cjs`.
-
-**`commands/gsd/`:** one `.md` per slash command (e.g. `add-phase.md`, `autonomous.md`, `checkpoint.md`).
-
-**`get-shit-done/workflows/`:** workflow prompts matching commands; also hold pipeline logic (execute, plan, verify, ship).
-
-**`hooks/`:** `gsd-*.js` sources. Edit here, then `npm run build:hooks` to refresh `hooks/dist/`.
-
-**`tests/`:**
-- `*.test.cjs` per module/feature, `helpers.cjs`, `hook-helpers.cjs`, `e2e/` (own `fixtures.cjs`, `mock-layer.cjs`, `assertions.cjs`), `fixtures/`, `routing/` (golden intents).
+| Start here | What belongs here |
+|---|---|
+| `bin/lib/` | `install-core.js` selects one of eight adapters in `runtimes/`. Host-specific Markdown transformations live in `converters/`. Shared settings, manifests and copy helpers stay alongside them. |
+| `commands/gsd/` | The installer discovers 68 Markdown commands here. The separate `get-shit-done/commands/gsd/` directory holds four files. Trace command installation from `bin/lib/install-steps.js`. |
+| `agents/` | The 17 top-level `gsd-*.md` files define the roster. `agents/_archived/` holds retired roles. Three project specialists live under `.claude/agents/`. |
+| `get-shit-done/bin/lib/` | The CLI delegates to 23 CommonJS modules including `uat.cjs`, `phase.cjs` and `verify.cjs`. `core.cjs` provides output and project resolution. |
+| `get-shit-done/workflows/` | The 76 Markdown workflows include `confidence.md` and `quality-sweep.md`. Follow the former to `get-shit-done/references/build-verification.md` for build checks. |
+| `governance/` | `templates/global/` and `templates/project/` separate installation scopes. Match shell utilities such as `governance/scripts/health-check.sh` with their checks in `governance/tests/`. |
+| `plugins/` | `claude-code-factory/` and `claude-mcp-ecosystem/` contain 33 skill definitions and seven agent files between them. Include nested agent directories in inventory counts. |
+| `lib/` | Shared data includes `injection-patterns.json` and `ci-patterns.json`. The installer and planning engine each have their own separate `lib/` directory. |
 
 ## Key File Locations
 
-**Entry Points:**
-- `bin/install.js`: installer CLI
-- `get-shit-done/bin/gsd-tools.cjs`: tools CLI (`COMMANDS` table at the bottom, `runCommand`, `main()`)
+**Entry points**
 
-**Configuration:**
-- `package.json`: scripts, `files` allowlist (bin, commands, get-shit-done, agents, hooks/dist, scripts, governance, plugins)
-- `.claude/settings.json`: project hooks
-- `get-shit-done/templates/config.json`: default planning config
+- `package.json` maps the executable to `bin/install.js`. The setup script uses `bin/setup-from-clone.js`.
+- `commands/gsd/execute-phase.md` references `get-shit-done/workflows/execute-phase.md`.
+- `get-shit-done/bin/gsd-tools.cjs` dispatches operations through `COMMANDS` and named subcommand tables.
 
-**Core Logic:**
-- `get-shit-done/bin/lib/core.cjs`, `get-shit-done/bin/lib/state.cjs`, `get-shit-done/bin/lib/model-profiles.cjs`
-- `bin/lib/install-core.js`, `bin/lib/runtimes/*.js`
+**Configuration and state**
 
-**Testing:**
-- `tests/architecture.test.cjs` (layer rules), `tests/gsd-tools.test.cjs`, `tests/dispatcher.test.cjs`, `tests/install-coverage-*.test.cjs`, `tests/install-cli-matrix.test.cjs`
-- Run: `npm test`, `npm run test:coverage`
+- `bin/lib/paths.js` resolves host directories. `bin/lib/settings-hooks.js` holds registrations for settings-based hosts. `bin/lib/runtimes/codex.js` handles Codex session hooks separately.
+- `get-shit-done/templates/config.json` provides the project configuration template. `get-shit-done/bin/lib/core.cjs` reads `.planning/config.json` and handles migrations.
+- `.planning/STATE.md` records v3.1 CONDUCTOR in planning. The phase 01 plan lives at `.planning/milestones/M06-conductor/phase-01-PLAN.md`. Check the active summaries and verification files for execution evidence.
+
+**Core logic**
+
+- `get-shit-done/bin/lib/init.cjs` collects workflow context and `get-shit-done/bin/lib/roadmap.cjs` locates phases.
+- `get-shit-done/bin/lib/state.cjs` synchronizes state and frontmatter. `get-shit-done/bin/lib/security.cjs` provides input checks.
+- `bin/lib/codex-config.js` generates agent TOML and merges role declarations. `bin/lib/codex-hooks-feature.js` checks preferences and manages hook markers. Reuse `bin/lib/toml.js` and `bin/lib/toml-lexer.js` for key paths, section boundaries and multiline strings.
+- `scripts/build-hooks.js` prepares the seven distributable scripts from `hooks/`. Codex installs `hooks/dist/gsd-check-update.js` as `get-shit-done/hooks/gsd-check-update.cjs` under its selected root. The installed script reads `get-shit-done/VERSION` and writes `cache/gsd-update-check.json` relative to that root.
+
+**Testing and verification**
+
+- `scripts/run-tests.cjs` discovers 97 top-level `tests/*.test.cjs` files. Reuse `tests/helpers.cjs` for temporary projects and CLI invocations.
+- `scripts/run-e2e-tests.cjs` discovers 11 `tests/e2e/*.test.cjs` files separately. `tests/e2e/fixtures.cjs` supplies project fixtures.
+- `.github/workflows/test.yml` defines the test matrix. `scripts/check-doc-drift.cjs` checks numeric claims and `scripts/validate-doc-links.cjs` checks internal links.
 
 ## Naming Conventions
 
-**Files:**
-- Installer modules: `kebab-case.js` (CommonJS) in `bin/lib/`.
-- CLI modules and tests: `kebab-case.cjs`; tests `<topic>.test.cjs`.
-- Agents: `gsd-<role>.md`. Hooks: `gsd-<name>.js`.
-- Commands/workflows: `kebab-case.md`; command frontmatter `name: gsd:<kebab>`.
-- Planning artifacts: `UPPERCASE.md` (`STATE.md`, `ROADMAP.md`), `*-PLAN.md`, `*-SUMMARY.md`.
-
-**Directories:** lowercase kebab-case; phase dirs `NN-slug` under `.planning/phases/`.
+- Use lowercase hyphenated names for commands and workflows. Pair `commands/gsd/confidence.md` with `get-shit-done/workflows/confidence.md`.
+- Prefix agent and hook names with `gsd-`, as in `agents/gsd-verifier.md` and `hooks/gsd-prompt-guard.js`.
+- Match local extensions. Use `.js` for installer modules, `.cjs` for planning operations and `.test.cjs` for Node tests.
+- Use uppercase names in `.planning/codebase/` and lowercase names for the corresponding templates in `get-shit-done/templates/codebase/`.
 
 ## Where to Add New Code
 
-**New CLI command:** add handler + entry in `COMMANDS` (or a `*_SUBCOMMANDS` table) in `get-shit-done/bin/gsd-tools.cjs`; implement `cmdXxx` in the matching `get-shit-done/bin/lib/*.cjs`; test in `tests/<topic>.test.cjs`. A new lib file is Layer 3 automatically; it may require any lower layer, never the reverse.
-
-**New slash command:** `commands/gsd/<name>.md` plus `get-shit-done/workflows/<name>.md`; update command counts/docs (`node scripts/check-doc-drift.cjs`).
-
-**New agent:** `agents/gsd-<role>.md` (see `tests/agent-frontmatter.test.cjs`, `references/agent-design-patterns.md`).
-
-**New runtime:** `bin/lib/runtimes/<name>.js` exporting `{ install, uninstall }`, `bin/lib/converters/<name>.js`, register in `RUNTIMES`/`RUNTIME_LABELS` in `bin/lib/install-core.js`, add path handling in `bin/lib/paths.js` and flag in `bin/install.js` and `bin/lib/cli-options.js`.
-
-**New hook:** `hooks/gsd-<name>.js`, add to `HOOKS_TO_COPY` in `scripts/build-hooks.js`, register in `bin/lib/settings-hooks.js` flow, test via `tests/hook-helpers.cjs`.
-
-**Shared helpers:** `get-shit-done/bin/lib/core.cjs` (CLI); `bin/lib/` (installer).
+| Change | Implementation | Verification |
+|---|---|---|
+| Host command | Add a file under `commands/gsd/`, reference a workflow in `get-shit-done/workflows/` and keep shared procedures in `get-shit-done/references/`. | Model the command contract on `tests/confidence.test.cjs`. |
+| CLI operation | Add a handler in the relevant `get-shit-done/bin/lib/` module and register it in `get-shit-done/bin/gsd-tools.cjs`. | Use `tests/verify-health.test.cjs` for operation examples and `tests/e2e/progress-stats-health.test.cjs` for full calls. |
+| Host adapter | Pair installation and cleanup in `bin/lib/runtimes/`. Register the adapter in `bin/lib/install-core.js` and check target resolution in `bin/lib/paths.js`. | Exercise installed layouts and removal in `tests/install-cli-matrix.test.cjs` or a matching host test. |
+| Lifecycle hook | Edit the source in `hooks/`, the build list in `scripts/build-hooks.js` and the adapter's registration and removal paths. | Check `tests/build-hooks.test.cjs`. Follow `tests/codex-config.test.cjs` to execute the registered command in isolated local and global installs. |
+| TOML change | Keep parsing in `bin/lib/toml.js` and host ownership rules in `bin/lib/codex-config.js` or `bin/lib/codex-hooks-feature.js`. | Cover malformed keys in `tests/install-lib-branches.test.cjs` and user settings across reinstall and removal in `tests/codex-config.test.cjs`. |
 
 ## Special Directories
 
-**`hooks/dist/`:** built copies shipped in the package; Generated: Yes (`scripts/build-hooks.js`); Committed: Yes.
-**`agents/_archived/`, `_absorbed/`:** retired material; Generated: No; Committed: Yes.
-**`.planning/`:** GSD project state and these codebase maps; Committed: Yes.
-**`.claude/worktrees/`:** agent worktrees; Generated: Yes; not part of the package.
+| Directory | Generated | Tracked | Handling |
+|---|---|---|---|
+| `hooks/dist/` | Yes | Seven files | `.gitignore` excludes new files here. Rebuild the tracked copies from `hooks/` and review the diff. |
+| `.planning/codebase/` | Yes | Yes | Keep the seven Markdown documents separate from `repo-map.txt` during refreshes. |
+| `.planning/phases/` | Workflow-managed | Ignored | `.gitignore` excludes active phase files and local `.planning/config.json`. A fresh checkout can lack both. |
+| `coverage/` | Yes | Ignored | Keep runner output local. `.gitignore` makes an exception for prepared fixtures under `tests/fixtures/`. |
+| `node_modules/` | Yes | Ignored | Use `package.json` and `package-lock.json` for dependency declarations and resolution. |
 
 ---
 
-*Structure analysis: 2026-10-26*
+*Structure analysis: 2026-12-15*

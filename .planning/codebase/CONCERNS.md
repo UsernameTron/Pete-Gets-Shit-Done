@@ -1,76 +1,94 @@
 # Codebase Concerns
 
-**Analysis Date:** 2026-10-26
+**Analysis Date:** 2026-12-15
 
 ## Tech Debt
 
-**P3 - `get-shit-done/bin/lib/init.cjs` is 1,973 lines:**
-- Issue: 30+ `cmdInit*` functions plus skill-metadata operations (`parseSkillMetadata`, `discoverSkills`, `auditSkills`, ...) in one file. `core.cjs` is 1,753 lines.
-- Files: `get-shit-done/bin/lib/init.cjs`, `get-shit-done/bin/lib/core.cjs`
-- Impact: Every new command touches the same file.
-- Fix approach: Extract skill operations to `get-shit-done/bin/lib/skills.cjs`.
+**Duplicated agent audit rules**
+
+- `agents/gsd-ecosystem-auditor.md` defines the repository checks. The Codex installations of `gsd-audit-agents/SKILL.md` and `gsd-ecosystem-map/SKILL.md` each embed a copy of that rubric.
+- Both installed briefs agree on permission checks. The independent audit covers 17 agents. Nine Claude copies match exactly and eight match after normalizing installation paths.
+- Recheck both briefs after refreshing local skills. Keep the checks for contradictory permissions, missing restrictions on shell-enabled roles and unrestricted wildcards. Treat an intentional Edit grant and a grant limited to one MCP server according to their declared scope.
+
+**Shared command helpers**
+
+- `get-shit-done/bin/lib/init.cjs` and `get-shit-done/bin/lib/core.cjs` each exceed 1,700 lines. Their shared path and state helpers affect multiple CLI commands.
+- Keep behavioral changes in the narrowest shared helper. Exercise both root and workstream paths when changing planning-directory resolution.
 
 ## Known Bugs
 
-**P3 - `parseTomlKeyPath` accepts a trailing dot (`bin/lib/toml.js`):**
-- Issue: `[a.]` parses as table `a` and `a. = 1` as key `a`; both are invalid TOML.
-- Impact: Low — only affects how the installer reads already-invalid user `config.toml` lines; GSD never writes such keys.
-- Fix approach: return null for an empty trailing segment, with a test; confirm callers leave unparseable lines untouched.
+**Codex registration and TOML regression status**
+
+- Fresh local and global CLI fixtures on Node 20 and 22 run the generated SessionStart command, check the cache, reinstall and remove GSD while retaining a user profile. `bin/lib/runtimes/codex.js` copies the stamped `hooks/dist/gsd-check-update.js` to `get-shit-done/hooks/gsd-check-update.cjs` under the selected Codex directory.
+- `bin/lib/toml.js` rejects incomplete dotted assignments and table headers. `bin/lib/codex-config.js` identifies managed agent tables by their individual key segments. A literal `["agents.gsd-personal"]` table belongs to the user.
+- Keep the LF and CRLF preservation cases in `tests/install-lib-branches.test.cjs`. The parser leaves malformed user text in place. A user configuration can still be invalid TOML after installation.
 
 ## Security Considerations
 
-**UAT shell injection is mitigated (no longer a concern):**
-- `get-shit-done/bin/lib/uat-patterns.cjs` now emits argv assertions run through `safeExec` (no shell); only the two static pipeline patterns are `shell: true` and run via `execSync` in `get-shit-done/bin/lib/uat-runner.cjs`. Keep the invariant test that those are the only `shell: true` patterns.
+**Hook ownership and trust**
+
+- `bin/lib/codex-hooks-feature.js` respects explicit opt-outs, including the legacy feature name. `bin/lib/runtimes/codex.js` uses nested SessionStart tables or the JSON layer when applicable. Preserve unrelated handlers and trust decisions through upgrades and removal.
+- `hooks/gsd-check-update.js` resolves the Codex version and cache from its own installation directory. Supply a local package manifest through `GSD_UPDATE_SOURCE` in fixtures to avoid the npm fallback.
+- Review new or changed hooks in the host. A successful fixture verifies command execution under a test shell. It provides no evidence of trust in a live installation.
+
+**Local operator files**
+
+- Seven operator files are preserved by exact entries in the original repository's private `.git/info/exclude`. They remain untracked and are absent from a new clone. The shared `.gitignore` does not supply those rules.
+- For local comparisons, use `git check-ignore -v` and verify the original hashes separately. A clean status alone cannot establish preservation of ignored files.
 
 ## Performance Bottlenecks
 
-**Planning lock busy-wait:**
-- Problem: `withPlanningLock()` polls with `spawnSync('sleep', ['0.1'])` (`get-shit-done/bin/lib/core.cjs` line 792).
-- Files: `get-shit-done/bin/lib/core.cjs`
-- Cause: No synchronous file-watch primitive in CommonJS.
-- Improvement path: Low priority; revisit only if parallel workstreams show contention.
+**Documentation measurement**
+
+- `scripts/check-doc-drift.cjs` can start the full top-level suite when `coverage/test-stats.json` is absent. The subprocess has a 120-second timeout and a 16 MiB output limit.
+- When reusing counts, derive them from the same successful candidate run. Discard stale counts before collecting new evidence. The checker accepts an existing count file independently of the coverage timestamp.
 
 ## Fragile Areas
 
-**Per-runtime installer modules and converters:**
-- Files: `bin/lib/runtimes/*.js` (8 runtimes), `bin/lib/converters/`, `bin/lib/install-steps.js`, `bin/lib/uninstall-steps.js`, `bin/lib/settings-hooks.js`
-- Why fragile: Install and uninstall registration tables are separate lists (`settings-hooks.js` vs `GSD_HOOK_REMOVALS`) and drifted (see Known Bugs). Tool-name and content conversions are per-runtime.
-- Safe modification: When adding a hook, update the install table in `bin/lib/settings-hooks.js`, the delete list in `removeHooks()`, and `GSD_HOOK_REMOVALS` together; run `npm run test:e2e`.
-- Test coverage: See Test Coverage Gaps.
+**Hook fixtures mutate tracked files**
 
-**`harden-repo.cjs` mutates live GitHub branch protection:**
-- Files: `get-shit-done/bin/lib/harden-repo.cjs`
-- Why fragile: Read-merge-PUT through `gh` against a real repo; absent-field API responses are poorly covered (83.33% statements, 70.66% branches).
-- Safe modification: Add fixtures with each protection field individually absent before changing `check()` or `mergePolicy()`.
+- `tests/build-hooks.test.cjs` deletes and regenerates `hooks/dist/`, renames a hook and writes invalid JavaScript to exercise the syntax check.
+- Run the main suite, coverage and documentation measurement sequentially in each isolated clone. Clear runtime overrides, use a temporary home and compare hook files with the candidate afterward. The temporary home in `scripts/run-tests.cjs` isolates settings while leaving the checkout writable.
+
+**Installer migration**
+
+- `bin/lib/codex-config.js` and `bin/lib/codex-hooks-feature.js` recognize managed sections in mixed user configuration. Cleanup requires a matching role and a later installer marker before removing legacy `[agents]` defaults. Preserve unmarked user thread limits.
+- Retain the upgrade, opt-out, repeated installation, user-handler, malformed JSON and uninstall cases in `tests/codex-config.test.cjs`. Check files under the selected target and preserve adjacent host settings in `bin/lib/uninstall-steps.js`.
 
 ## Scaling Limits
 
-**Execution history JSONL:**
-- Current capacity: 1,000 records, rotated to the newest 500 (`ROTATION_THRESHOLD` / `ROTATION_KEEP`).
-- Files: `get-shit-done/bin/lib/history.cjs`
-- Scaling path: Adequate for single-user CLI use.
+**Execution history**
+
+- `get-shit-done/bin/lib/history.cjs` reads the history after each append. Once the count exceeds 1,000 records it retains only the newest 500.
+- Export `.planning/history/executions.jsonl` before rotation when a longer audit window is required. Older records disappear from local trend queries.
 
 ## Dependencies at Risk
 
-None. `npm audit`: 0 vulnerabilities (brace-expansion 5.0.12); `.planning/dependencies/DEPENDENCIES-REPORT.md` verdict PASS. `c8` is one major behind (dev-only).
+**Coverage discovery**
+
+- `package-lock.json` resolves `cross-spawn@7.1.2` and `semver@7.8.6`. Both development-inclusive and production-only npm audits report zero vulnerabilities.
+- The overrides in `package.json` apply only to `test-exclude@8.0.0`. They select `glob@14.0.9` and `minimatch@11.0.13` beyond its declared `^13.0.6` and `^10.2.2` ranges. A change in matching behavior can silently alter the coverage denominator.
+- Synchronous and asynchronous discovery yield the same 69 files on Node 20 and 22. On the next coverage-tool upgrade, check whether the parent accepts the required versions directly. Compare the file set, dotfiles, negations and exclusions against `.c8rc.json` before removing the overrides. Recheck both npm audits and `npm run coverage:check`.
+
+## Missing Critical Features
+
+**Milestone evidence**
+
+- `.planning/STATE.md` lists v3.1 CONDUCTOR in planning. The phase material in `.planning/milestones/M06-conductor/` supplies no executed phase for a current verification score.
+- Keep the phase score unavailable until an executed phase has verification evidence. Test percentages measure a different property.
 
 ## Test Coverage Gaps
 
-**Branch coverage is not gated (line floors are):** overall 95.71% lines / 86.48% branches after the 2026-10-26 sweep; every module ≥ 80% lines (CI-enforced). Lowest branch coverage: `daily.cjs` 60%, runtime converters `antigravity.js` 61% / `cursor.js` and `windsurf.js` 73%, `profile-output.cjs` 72%, `commands.cjs` 74%, `phase.cjs` 75%. Priority: Low — statement coverage on all of them is ≥ 88%.
+**End-to-end discovery**
 
-## Resolved 2026-10-26 (reliability sweep, `fix/reliability-sweep-2026-10-26`)
+- `.github/workflows/test.yml` runs coverage via `scripts/run-tests.cjs`, which discovers top-level tests. `scripts/run-e2e-tests.cjs` separately discovers the 133 end-to-end tests.
+- Run `npm run test:e2e` for installer changes. The smoke subset overlaps with that suite. Count each test once.
 
-- CLAUDE.md Architecture block rewritten to the real tree.
-- Doc-drift checker: 4 new metrics, 3 new claims, two-way README skill-table check (36 claims).
-- `scripts/generate-gap-analysis.cjs` classifies `bin/lib/` as Operational; hardcoded baseline test count removed.
-- Coverage floors enforced in CI (`npm run coverage:check`); `test:coverage:full` emits `json-summary` so the CI coverage summary renders.
-- `.gitignore`: stale planning entries removed; `.env*`, `*.pem`, `*.key` backstop added.
-- `prepublishOnly` runs `npm test` first.
-- Uninstall removes cost-tracker / config-protection / spawn-tracker registrations; regression-tested across settings.json runtimes.
-- `security` (security-scan.yml) is now a required status check (6 total).
-- Dependency advisories cleared (brace-expansion 5.0.12).
-- Branch-coverage gaps closed: `harden-repo.cjs` 71% → 89%, `profile-pipeline.cjs` 70% → 93%, `install-steps.js` 65% → 90%, `attribution.js` 65% → 100%, `toml.js` 81% → 97% (90 new tests).
+**Windows and live host behavior**
+
+- The test matrix in `.github/workflows/test.yml` covers Ubuntu and macOS. The Windows command-quoting path in `bin/lib/runtimes/codex.js` has no native execution evidence in this sweep.
+- Use a Windows fixture with spaces and shell-sensitive characters when checking that path. Keep host trust review separate from direct execution of the registered command.
 
 ---
 
-*Concerns audit: 2026-10-26*
+*Concerns audit: 2026-12-15*
