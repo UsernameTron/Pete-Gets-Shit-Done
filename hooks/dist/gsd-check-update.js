@@ -27,8 +27,13 @@ function detectConfigDir(baseDir) {
   return envDir || path.join(baseDir, '.claude');
 }
 
-const globalConfigDir = detectConfigDir(homeDir);
-const projectConfigDir = detectConfigDir(cwd);
+// Codex runs the installed CommonJS hook with the session's working directory.
+// A local install and a custom CODEX_HOME must each use their own VERSION and cache.
+const codexDir = path.basename(__filename) === 'gsd-check-update.cjs'
+  ? path.resolve(__dirname, '../..')
+  : null;
+const globalConfigDir = codexDir || detectConfigDir(homeDir);
+const projectConfigDir = codexDir || detectConfigDir(cwd);
 const cacheDir = path.join(globalConfigDir, 'cache');
 const cacheFile = path.join(cacheDir, 'gsd-update-check.json');
 
@@ -75,7 +80,7 @@ const child = spawn(process.execPath, ['-e', `
     const hooksDir = path.join(configDir, 'get-shit-done', 'hooks');
     try {
       if (fs.existsSync(hooksDir)) {
-        const hookFiles = fs.readdirSync(hooksDir).filter(f => f.startsWith('gsd-') && f.endsWith('.js'));
+        const hookFiles = fs.readdirSync(hooksDir).filter(f => f.startsWith('gsd-') && (f.endsWith('.js') || f.endsWith('.cjs')));
         for (const hookFile of hookFiles) {
           try {
             const content = fs.readFileSync(path.join(hooksDir, hookFile), 'utf8');

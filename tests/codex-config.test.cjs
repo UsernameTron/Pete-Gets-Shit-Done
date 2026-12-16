@@ -13,6 +13,9 @@ const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { createHash } = require('node:crypto');
+const { execSync } = require('node:child_process');
+const { uninstall } = require('../bin/lib/install-core');
 
 const {
   getCodexSkillAdapterHeader,
@@ -26,14 +29,18 @@ const {
   CODEX_AGENT_SANDBOX,
 } = require('../bin/install.js');
 
-function runCodexInstall(codexHome, cwd = path.join(__dirname, '..')) {
+function runCodexInstall(codexHome) {
+  return withCodexHome(codexHome, path.dirname(codexHome), () => install(true, 'codex'));
+}
+
+function withCodexHome(codexHome, cwd, action) {
   const previousCodeHome = process.env.CODEX_HOME;
   const previousCwd = process.cwd();
   process.env.CODEX_HOME = codexHome;
 
   try {
     process.chdir(cwd);
-    return install(true, 'codex');
+    return action();
   } finally {
     process.chdir(previousCwd);
     if (previousCodeHome === undefined) {
@@ -302,44 +309,37 @@ describe('generateCodexConfigBlock', () => {
 
 describe('stripGsdFromCodexConfig', () => {
   test('returns null for GSD-only config', () => {
-    const content = `${GSD_CODEX_MARKER}\n[features]\nmulti_agent = true\n`;
+    const content = `${GSD_CODEX_MARKER}\n[agents.gsd-test]\ndescription = "installed"\n`;
     const result = stripGsdFromCodexConfig(content);
     assert.strictEqual(result, null, 'returns null when GSD-only');
   });
 
   test('preserves user content before marker', () => {
-    const content = `[model]\nname = "o3"\n\n${GSD_CODEX_MARKER}\n[features]\nmulti_agent = true\n`;
+    const content = `[model]\nname = "o3"\n\n${GSD_CODEX_MARKER}\n[agents.gsd-test]\ndescription = "installed"\n`;
     const result = stripGsdFromCodexConfig(content);
     assert.ok(result.includes('[model]'), 'preserves user section');
     assert.ok(result.includes('name = "o3"'), 'preserves user values');
-    assert.ok(!result.includes('multi_agent'), 'removes GSD content');
+    assert.ok(!result.includes('agents.gsd-test'), 'removes GSD content');
     assert.ok(!result.includes(GSD_CODEX_MARKER), 'removes marker');
   });
 
-  test('strips injected feature keys without marker', () => {
-    const content = `[features]\nmulti_agent = true\ndefault_mode_request_user_input = true\nother_feature = false\n`;
-    const result = stripGsdFromCodexConfig(content);
-    assert.ok(!result.includes('multi_agent'), 'removes multi_agent');
-    assert.ok(!result.includes('default_mode_request_user_input'), 'removes request_user_input');
-    assert.ok(result.includes('other_feature = false'), 'preserves user features');
+  test('preserves unowned feature keys and user agent preferences', () => {
+    const content = '[features]\nmulti_agent = true\ndefault_mode_request_user_input = true\nother_feature = false\n[agents]\nmax_threads = 8\n';
+    assert.strictEqual(stripGsdFromCodexConfig(content), content);
+    const installed = content + '\n' + generateCodexConfigBlock([{ name: 'gsd-test', description: 'old' }]);
+    assert.strictEqual(stripGsdFromCodexConfig(installed), content);
+    assert.strictEqual(stripGsdFromCodexConfig(installed.replace(GSD_CODEX_MARKER, '')), content);
   });
 
-  test('removes empty [features] section', () => {
-    const content = `[features]\nmulti_agent = true\n[model]\nname = "o3"\n`;
-    const result = stripGsdFromCodexConfig(content);
-    assert.ok(!result.includes('[features]'), 'removes empty features section');
-    assert.ok(result.includes('[model]'), 'preserves other sections');
+  test('does not interpret a marker or table within a multiline string', () => {
+    const content = ['instructions = """', GSD_CODEX_MARKER, '[agents.gsd-test]', '', '', 'keep', '"""', ''].join('\n');
+    assert.strictEqual(stripGsdFromCodexConfig(content), content);
   });
 
-  test('strips injected keys above marker on uninstall', () => {
-    // Case 3 install injects keys into [features] AND appends marker block
-    const content = `[model]\nname = "o3"\n\n[features]\nmulti_agent = true\ndefault_mode_request_user_input = true\nsome_custom_flag = true\n\n${GSD_CODEX_MARKER}\n[agents]\nmax_threads = 4\n`;
-    const result = stripGsdFromCodexConfig(content);
-    assert.ok(result.includes('[model]'), 'preserves user model section');
-    assert.ok(result.includes('some_custom_flag = true'), 'preserves user feature');
-    assert.ok(!result.includes('multi_agent'), 'strips injected multi_agent');
-    assert.ok(!result.includes('default_mode_request_user_input'), 'strips injected request_user_input');
-    assert.ok(!result.includes(GSD_CODEX_MARKER), 'strips marker');
+  test('an opt-out survives a legacy ownership marker', () => {
+    const original = '[features]\ncodex_hooks = false\n';
+    const managed = GSD_CODEX_MARKER + '\n# GSD codex_hooks ownership: section\n';
+    assert.strictEqual(stripGsdFromCodexConfig(original + managed), original);
   });
 
   test('removes [agents.gsd-*] sections', () => {
@@ -739,582 +739,229 @@ describe('Codex install hook configuration (e2e)', () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  test('fresh CODEX_HOME enables codex_hooks without draft root defaults', () => {
-    runCodexInstall(codexHome);
+  for (const scope of ['global', 'local']) {
+    test(scope + ' SessionStart runs the stamped bundle and writes only its own cache', async () => {
+      const project = path.join(tmpDir, "Pete's project $1");
+      const target = scope === 'global' ? path.join(tmpDir, "Pete's Codex $1") : path.join(project, '.codex');
+      const cwd = path.join(project, 'nested');
+      const other = path.join(cwd, '.claude');
+      const cache = path.join(target, 'cache', 'gsd-update-check.json');
+      fs.mkdirSync(path.join(other, 'get-shit-done'), { recursive: true });
+      fs.writeFileSync(path.join(other, 'get-shit-done', 'VERSION'), '0.0.1');
+      fs.mkdirSync(target, { recursive: true });
+      fs.writeFileSync(path.join(target, 'package.json'), '{"type":"module"}');
+      fs.mkdirSync(path.join(target, 'hooks'));
+      fs.writeFileSync(path.join(target, 'hooks', 'gsd-check-update.js'), '// user hook');
+      const run = action => withCodexHome(target, project, () => action(scope === 'global', 'codex'));
+      run(install);
+      const content = readCodexConfig(target);
+      assert.ok(!content.includes('[features]'), 'does not write default feature flags');
+      assert.ok(!content.includes('hooks.state'), 'does not auto-trust the hook');
+      assertNoDraftRootKeys(content);
+      assertUsesOnlyEol(content, '\n');
+      const hook = content.match(/# GSD Hooks\n\[\[hooks\.SessionStart\]\]\n\[\[hooks\.SessionStart\.hooks\]\]\ntype = "command"\ncommand = (.+)\n/);
+      assert.ok(hook, 'modern nested Codex hook declaration');
+      const script = 'get-shit-done/hooks/gsd-check-update.cjs';
+      const bundle = fs.readFileSync(path.join(target, script));
+      const manifest = JSON.parse(fs.readFileSync(path.join(target, 'gsd-file-manifest.json')));
+      assert.strictEqual(manifest.files[script], createHash('sha256').update(bundle).digest('hex'));
+      assert.deepStrictEqual(fs.readdirSync(path.dirname(path.join(target, script))), ['gsd-check-update.cjs']);
+      assert.ok(bundle.includes('// gsd-hook-version: ' + manifest.version));
+      assert.strictEqual(fs.readFileSync(path.join(target, 'package.json'), 'utf8'), '{"type":"module"}');
 
-    const content = readCodexConfig(codexHome);
-    assert.ok(content.includes('[features]\ncodex_hooks = true\n'), 'writes codex_hooks feature');
-    assert.ok(content.includes('# GSD Hooks\n[[hooks]]\nevent = "SessionStart"\n'), 'writes GSD SessionStart hook block');
-    assert.strictEqual(countMatches(content, /^codex_hooks = true$/gm), 1, 'writes one codex_hooks key');
-    assert.strictEqual(countMatches(content, /gsd-update-check\.js/g), 1, 'writes one GSD update hook');
-    assertNoDraftRootKeys(content);
-    assertUsesOnlyEol(content, '\n');
-  });
+      const source = path.join(tmpDir, 'source package.json');
+      fs.writeFileSync(source, '{"version":"99.99.99"}');
+      execSync(JSON.parse(hook[1]), {
+        cwd, timeout: 5000, stdio: 'pipe',
+        env: { ...process.env, HOME: tmpDir, CODEX_HOME: other, CLAUDE_CONFIG_DIR: other, GSD_UPDATE_SOURCE: source },
+      });
+      // The hook spawns a detached process. Wait for a complete JSON result.
+      let result;
+      const until = Date.now() + 5000;
+      while (!result && Date.now() < until) {
+        await new Promise(resolve => setTimeout(resolve, 25));
+        try { result = JSON.parse(fs.readFileSync(cache, 'utf8')); }
+        catch (err) { if (err.code !== 'ENOENT' && !(err instanceof SyntaxError)) throw err; }
+      }
+      assert.ok(result, 'SessionStart must write an update result within five seconds');
+      assert.strictEqual(result.installed, manifest.version);
+      assert.strictEqual(result.latest, '99.99.99');
+      assert.strictEqual(result.source, 'fork');
+      assert.strictEqual(result.stale_hooks, undefined);
+      assert.strictEqual(result.update_available, true);
+      assert.ok(!fs.existsSync(path.join(other, 'cache')));
+      assert.ok(!fs.existsSync(path.join(tmpDir, '.claude')));
+      run(install);
+      assert.strictEqual(readCodexConfig(target), content, 'no duplicate hook after reinstall');
+      assert.ok(!fs.existsSync(cache), 'old cache cleared on reinstall');
+      run(uninstall);
+      assert.ok(!fs.existsSync(path.join(target, script)));
+      assert.ok(!fs.existsSync(path.join(target, 'config.toml')));
+      assert.strictEqual(fs.readFileSync(path.join(target, 'package.json'), 'utf8'), '{"type":"module"}');
+      assert.strictEqual(fs.readFileSync(path.join(target, 'hooks', 'gsd-check-update.js'), 'utf8'), '// user hook');
+    });
+  }
 
   test('config_file paths are absolute using CODEX_HOME', () => {
     runCodexInstall(codexHome);
-
-    const content = readCodexConfig(codexHome);
     const agentsDir = path.join(codexHome, 'agents').replace(/\\/g, '/');
-    // All config_file values should use absolute paths
-    const configFileLines = content.split('\n').filter(l => l.startsWith('config_file = '));
-    assert.ok(configFileLines.length > 0, 'has config_file entries');
-    for (const line of configFileLines) {
-      assert.ok(line.includes(agentsDir), `absolute path in: ${line}`);
-    }
-    assert.ok(!content.includes('config_file = "agents/'), 'no relative config_file paths');
+    const configFileLines = readCodexConfig(codexHome).split('\n').filter(l => l.startsWith('config_file = '));
+    assert.ok(configFileLines.length > 0);
+    for (const line of configFileLines) assert.ok(line.includes(agentsDir), line);
   });
 
-  test('existing LF config without [features] gets one features block and preserves user content', () => {
-    writeCodexConfig(codexHome, [
-      '# user comment',
-      '[model]',
-      'name = "o3"',
-      '',
-      '[[hooks]]',
-      'event = "SessionStart"',
-      'command = "echo custom"',
-      '',
-    ].join('\n'));
+  // No feature rewrites. Preserve bare keys (#1202), quoted keys, comments,
+  // multiline strings, CRLF and the user's choice of feature syntax.
+  const featureCases = [
+    ['model = "o3"\nmodel_reasoning_effort = "low"', true],
+    ['[features]', true],
+    ['[features] # preserve\n# comment only', true],
+    ['[features]\nother_flag = true', true],
+    ['[features]\ncodex_hooks = true # keep me', true],
+    ['[features]\nhooks = true', true],
+    ['["features"]\n"codex_hooks" = true', true],
+    ['features.other_feature = true', true],
+    ['features = { other_feature = true }', true],
+    ['features.other_feature = [\n  "entry",\n]', true],
+    ['[features]\nnote = """\n[features]\ncodex_hooks = false\n"""', true],
+    ['["tools#user"]\nhooks = false', true],
+    ['[features]\nhooks = false # deliberate', false],
+    ['[features]\ncodex_hooks = false', false],
+    ['[features]\n"codex_hooks" = false', false],
+    ['["features"]\n"hooks" = false', false],
+    ['features.hooks = false', false],
+    ['"features"."codex_hooks" = false', false],
+    ['features = { hooks = false, other = true }', false],
+    ['features = "disabled"', false],
+    ['[features]\ncodex_hooks = "sometimes"', false],
+    ['[features]\ncodex_hooks = """sometimes""" # comment', false],
+    ['[features]\ncodex_hooks = """\nnever\n"""', false],
+    ["[features]\ncodex_hooks = '''\nnever\n'''", false],
+    ['[features]\ncodex_hooks = [\n  false,\n]', false],
+  ];
 
+  for (const [index, [initial, enabled]] of featureCases.entries()) {
+    test('preserves feature settings, ' + (enabled ? 'enables' : 'skips') + ' hook for ' + JSON.stringify(initial), () => {
+      const eol = index % 2 && initial.includes('\n') ? '\r\n' : '\n';
+      const user = initial.replace(/\n/g, eol);
+      writeCodexConfig(codexHome, user);
+      runCodexInstall(codexHome);
+      const first = readCodexConfig(codexHome);
+      assert.ok(first.startsWith(user + eol + eol + GSD_CODEX_MARKER));
+      assert.strictEqual(countMatches(first, /gsd-check-update\.cjs/g), Number(enabled));
+      assert.ok(!fs.existsSync(path.join(codexHome, 'hooks.json')));
+      assertUsesOnlyEol(first, eol);
+      runCodexInstall(codexHome);
+      assert.strictEqual(readCodexConfig(codexHome), first, 'idempotent');
+      assert.strictEqual(stripGsdFromCodexConfig(first), user + eol);
+    });
+  }
+
+  for (const ownership of ['section', 'root_dotted']) {
+    test('migrates legacy ' + ownership + ' hook and preserves trust, comments and user tables below marker', () => {
+      const user = [
+        '# user settings',
+        '[hooks.state."my-hook"]', 'enabled = false',
+        '[[hooks.SessionStart]]', '[[hooks.SessionStart.hooks]]', 'type = "command"',
+        'command = "echo custom gsd-update-check.js"',
+        '[agents]', 'max_threads = 9',
+        '[agents.custom]', 'description = "user"', '',
+      ].join('\r\n');
+      const old = [
+        ownership === 'section' ? '[features]\r\ncodex_hooks = true' : 'features.codex_hooks = true',
+        '', GSD_CODEX_MARKER, '# GSD codex_hooks ownership: ' + ownership,
+        '[agents.gsd-old]', 'description = "outdated"',
+        '# GSD Hooks', '[[hooks]]', 'event = "SessionStart"',
+        'command = "node /old home/get-shit-done/hooks/gsd-update-check.js"',
+        user,
+      ].join('\r\n');
+      writeCodexConfig(codexHome, old);
+      runCodexInstall(codexHome);
+      const first = readCodexConfig(codexHome);
+      assert.ok(!first.includes('/old home') && !first.includes('codex_hooks'));
+      assert.ok(first.startsWith(user));
+      assertUsesOnlyEol(first, '\r\n');
+      assert.strictEqual(countMatches(first, /gsd-check-update\.cjs/g), 1);
+      fs.appendFileSync(path.join(codexHome, 'config.toml'), '[profiles.after]\r\nmodel = "o3"\r\n');
+      runCodexInstall(codexHome);
+      const second = readCodexConfig(codexHome);
+      assert.ok(second.startsWith(user));
+      assert.ok(second.includes('[profiles.after]\r\nmodel = "o3"'));
+      assert.strictEqual(countMatches(second, /gsd-check-update\.cjs/g), 1);
+      withCodexHome(codexHome, tmpDir, () => uninstall(true, 'codex'));
+      const cleaned = readCodexConfig(codexHome);
+      assert.ok(cleaned.startsWith(user));
+      assert.ok(cleaned.includes('[profiles.after]\r\nmodel = "o3"'));
+      assert.ok(!cleaned.includes('gsd-check-update.cjs'));
+    });
+  }
+
+  test('a handler appended to the managed SessionStart group keeps its parent on uninstall', () => {
     runCodexInstall(codexHome);
-
-    const content = readCodexConfig(codexHome);
-    assert.strictEqual(countMatches(content, /^\[features\]\s*$/gm), 1, 'creates one [features] section');
-    assert.strictEqual(countMatches(content, /^codex_hooks = true$/gm), 1, 'creates one codex_hooks key');
-    assert.ok(content.includes('# user comment'), 'preserves user comment');
-    assert.ok(content.includes('[model]\nname = "o3"'), 'preserves model section');
-    assert.ok(content.includes('command = "echo custom"'), 'preserves custom hook');
-    assert.strictEqual(countMatches(content, /gsd-update-check\.js/g), 1, 'adds one GSD update hook');
-    assertNoDraftRootKeys(content);
+    const user = '[[hooks.SessionStart.hooks]]\ntype = "command"\ncommand = "echo user"\n';
+    fs.appendFileSync(path.join(codexHome, 'config.toml'), user);
+    const cleaned = stripGsdFromCodexConfig(readCodexConfig(codexHome));
+    assert.strictEqual(cleaned, '[[hooks.SessionStart]]\n' + user);
   });
 
-  test('bare top-level keys are NOT trapped under [features] (#1202)', () => {
-    // Real-world config: model= and model_reasoning_effort= at root level,
-    // followed by [projects] section. GSD must not prepend [features] before
-    // these keys, which would make Codex reject them as "expected a boolean".
-    writeCodexConfig(codexHome, [
-      'model = "gpt-5.4"',
-      'model_reasoning_effort = "high"',
-      '',
-      '[projects."/home/user/myproject"]',
-      'trust_level = "trusted"',
-      '',
-    ].join('\n'));
-
+  test('an existing hooks.json owns its layer and keeps user handlers across reinstall and uninstall', () => {
+    const file = path.join(codexHome, 'hooks.json');
+    const userHook = { type: 'command', command: 'echo "unrelated gsd-check-update.cjs"' };
+    const data = { hooks: { SessionStart: [{ matcher: 'startup', hooks: [userHook] }], Stop: [] } };
+    writeCodexConfig(codexHome, 'model = "o3"\n');
+    fs.writeFileSync(file, JSON.stringify(data));
     runCodexInstall(codexHome);
-
-    const content = readCodexConfig(codexHome);
-
-    // [features] must come AFTER bare top-level keys
-    const featuresIndex = content.indexOf('[features]');
-    const modelIndex = content.indexOf('model = "gpt-5.4"');
-    const reasoningIndex = content.indexOf('model_reasoning_effort = "high"');
-    assert.ok(modelIndex < featuresIndex, 'model= stays before [features]');
-    assert.ok(reasoningIndex < featuresIndex, 'model_reasoning_effort= stays before [features]');
-
-    // [features] should only contain boolean keys
-    const featuresMatch = content.match(/\[features\]\n([\s\S]*?)(?=\n\[|$)/);
-    assert.ok(featuresMatch, 'features section found');
-    const featuresBody = featuresMatch[1];
-    const nonBooleanKeys = featuresBody.split('\n')
-      .filter(line => line.match(/^\s*\w+\s*=/) && !line.match(/=\s*(true|false)\s*(#.*)?$/));
-    assert.strictEqual(nonBooleanKeys.length, 0, 'no non-boolean keys under [features]');
-
-    // User content preserved
-    assert.ok(content.includes('[projects."/home/user/myproject"]'), 'preserves project section');
-    assert.ok(content.includes('trust_level = "trusted"'), 'preserves project trust level');
+    runCodexInstall(codexHome);
+    assert.ok(!readCodexConfig(codexHome).includes('# GSD Hooks'));
+    const installed = JSON.parse(fs.readFileSync(file));
+    assert.strictEqual(installed.hooks.SessionStart.length, 2);
+    assert.strictEqual(installed.hooks.SessionStart[1].hooks[0].type, 'command');
+    assert.ok(installed.hooks.SessionStart[1].hooks[0].command.includes('gsd-check-update.cjs'));
+    installed.hooks.SessionStart[1].hooks.push(userHook);
+    fs.writeFileSync(file, JSON.stringify(installed));
+    withCodexHome(codexHome, tmpDir, () => uninstall(true, 'codex'));
+    data.hooks.SessionStart.push({ hooks: [userHook] });
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(file)), data);
   });
 
-  test('existing CRLF config without [features] preserves CRLF and adds codex_hooks', () => {
-    writeCodexConfig(codexHome, '# user comment\r\n[model]\r\nname = "o3"\r\n');
-
+  test('an explicit opt-out removes only a previously added JSON registration', () => {
+    const file = path.join(codexHome, 'hooks.json');
+    writeCodexConfig(codexHome, '# user\n');
+    fs.writeFileSync(file, '{"hooks":{"Stop":[]}}');
     runCodexInstall(codexHome);
-
-    const content = readCodexConfig(codexHome);
-    assert.strictEqual(countMatches(content, /^\[features\]\s*$/gm), 1, 'creates one [features] section');
-    assert.strictEqual(countMatches(content, /^codex_hooks = true$/gm), 1, 'creates one codex_hooks key');
-    assert.ok(content.includes('# user comment'), 'preserves user comment');
-    assert.ok(content.includes('[model]\r\nname = "o3"'), 'preserves model section');
-    // [features] should be inserted between top-level lines and [model], not prepended
-    const featuresIndex = content.indexOf('[features]');
-    const modelIndex = content.indexOf('[model]');
-    assert.ok(featuresIndex < modelIndex, '[features] comes before [model]');
-    assertUsesOnlyEol(content, '\r\n');
-    assertNoDraftRootKeys(content);
+    fs.appendFileSync(path.join(codexHome, 'config.toml'), '[features]\nhooks = false\n');
+    runCodexInstall(codexHome);
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(file)), { hooks: { Stop: [] } });
+    assert.ok(readCodexConfig(codexHome).includes('hooks = false'));
+    assert.ok(!readCodexConfig(codexHome).includes('gsd-check-update.cjs'));
   });
 
-  test('existing CRLF [features] comment-only table gets codex_hooks without losing adjacent text', () => {
-    writeCodexConfig(codexHome, [
-      '# user comment',
-      '[features]',
-      '# keep me',
-      '',
-      '[model]',
-      'name = "o3"',
-      '',
-    ].join('\r\n'));
-
-    runCodexInstall(codexHome);
-
-    const content = readCodexConfig(codexHome);
-    assert.strictEqual(countMatches(content, /^\[features\]\s*$/gm), 1, 'keeps one [features] section');
-    assert.strictEqual(countMatches(content, /^codex_hooks = true$/gm), 1, 'adds one codex_hooks key');
-    assert.ok(content.includes('[features]\r\n# keep me\r\n\r\ncodex_hooks = true\r\n'), 'adds codex_hooks within comment-only table');
-    assert.ok(content.includes('[model]\r\nname = "o3"\r\n'), 'preserves following table');
-    assertUsesOnlyEol(content, '\r\n');
-    assertNoDraftRootKeys(content);
+  test('invalid JSON hook shape fails without overwriting user data', () => {
+    const file = path.join(codexHome, 'hooks.json');
+    const original = '{"hooks":{"SessionStart":"custom"}}';
+    writeCodexConfig(codexHome, 'model = "o3"\n');
+    fs.writeFileSync(file, original);
+    assert.throws(() => runCodexInstall(codexHome), /Invalid Codex hooks.json/);
+    assert.strictEqual(fs.readFileSync(file, 'utf8'), original);
   });
 
-  test('existing [features] with trailing comment gets one codex_hooks without a second table', () => {
-    writeCodexConfig(codexHome, [
-      '[features] # keep comment',
-      'other_feature = true',
-      '',
-      '[model]',
-      'name = "o3"',
-      '',
-    ].join('\n'));
-
+  test('an existing user [[hooks]] array is preserved without adding incompatible TOML', () => {
+    const original = '[[hooks]]\nevent = "SessionStart"\ncommand = "echo user"\n';
+    writeCodexConfig(codexHome, original);
     runCodexInstall(codexHome);
-
-    const content = readCodexConfig(codexHome);
-    assert.strictEqual(countMatches(content, /^\s*\[features\](?:\s*#.*)?$/gm), 1, 'keeps one commented [features] header');
-    assert.strictEqual(countMatches(content, /^codex_hooks = true$/gm), 1, 'adds one codex_hooks key');
-    assert.ok(content.includes('[features] # keep comment\nother_feature = true'), 'preserves commented features table');
-    assert.ok(content.indexOf('codex_hooks = true') > content.indexOf('[features] # keep comment'), 'adds codex_hooks within existing features table');
-    assert.ok(content.indexOf('codex_hooks = true') < content.indexOf('[model]'), 'does not create a second features table before model');
-    assertNoDraftRootKeys(content);
+    assert.ok(readCodexConfig(codexHome).startsWith(original));
+    assert.ok(!readCodexConfig(codexHome).includes('[[hooks.SessionStart]]'));
+    const json = JSON.parse(fs.readFileSync(path.join(codexHome, 'hooks.json')));
+    assert.ok(json.hooks.SessionStart[0].hooks[0].command.includes('gsd-check-update.cjs'));
   });
 
-  test('existing [features] at EOF without trailing newline is updated in place', () => {
-    writeCodexConfig(codexHome, '[model]\nname = "o3"\n\n[features]');
-
+  test('mixed EOLs use the first newline style for inserted content', () => {
+    const original = '# first line wins\n[model]\r\nname = "o3"';
+    writeCodexConfig(codexHome, original);
     runCodexInstall(codexHome);
-
     const content = readCodexConfig(codexHome);
-    assert.strictEqual(countMatches(content, /^\[features\]\s*$/gm), 1, 'keeps one [features] section');
-    assert.strictEqual(countMatches(content, /^codex_hooks = true$/gm), 1, 'adds one codex_hooks key');
-    assert.ok(content.indexOf('codex_hooks = true') > content.indexOf('[features]'), 'adds codex_hooks after the existing EOF features header');
-    assert.ok(content.indexOf('codex_hooks = true') < content.indexOf('[agents.gsd-codebase-mapper]'), 'keeps codex_hooks before the next real table');
-    assertNoDraftRootKeys(content);
-  });
-
-  test('existing empty [features] and codex_hooks = false are normalized and remain idempotent', () => {
-    writeCodexConfig(codexHome, [
-      '[features]',
-      'codex_hooks = false',
-      'other_feature = true',
-      '',
-      '[[hooks]]',
-      'event = "SessionStart"',
-      'command = "echo custom"',
-      '',
-    ].join('\n'));
-
-    runCodexInstall(codexHome);
-    runCodexInstall(codexHome);
-    runCodexInstall(codexHome);
-
-    const content = readCodexConfig(codexHome);
-    assert.strictEqual(countMatches(content, /^\[features\]\s*$/gm), 1, 'keeps one [features] section');
-    assert.strictEqual(countMatches(content, /^codex_hooks = true$/gm), 1, 'normalizes to one codex_hooks = true');
-    assert.ok(!content.includes('codex_hooks = false'), 'removes false codex_hooks value');
-    assert.ok(content.includes('other_feature = true'), 'preserves other feature keys');
-    assert.ok(content.includes('command = "echo custom"'), 'preserves custom hook');
-    assert.strictEqual(countMatches(content, /gsd-update-check\.js/g), 1, 'does not duplicate GSD update hook');
-    assertNoDraftRootKeys(content);
-  });
-
-  test('quoted codex_hooks keys inside [features] are normalized without adding a bare duplicate', () => {
-    writeCodexConfig(codexHome, [
-      '[features]',
-      '"codex_hooks" = false',
-      'other_feature = true',
-      '',
-    ].join('\n'));
-
-    runCodexInstall(codexHome);
-    runCodexInstall(codexHome);
-
-    const content = readCodexConfig(codexHome);
-    assert.strictEqual(countMatches(content, /^\[features\]\s*$/gm), 1, 'keeps one [features] section');
-    assert.strictEqual(countMatches(content, /^"codex_hooks" = true$/gm), 1, 'normalizes the quoted key to true');
-    assert.strictEqual(countMatches(content, /^codex_hooks = true$/gm), 0, 'does not append a bare duplicate codex_hooks key');
-    assert.ok(content.includes('other_feature = true'), 'preserves other feature keys');
-    assertNoDraftRootKeys(content);
-  });
-
-  test('quoted [features] headers are recognized as the existing features table', () => {
-    writeCodexConfig(codexHome, [
-      '["features"]',
-      '"codex_hooks" = false',
-      'other_feature = true',
-      '',
-      '[model]',
-      'name = "o3"',
-      '',
-    ].join('\n'));
-
-    runCodexInstall(codexHome);
-    runCodexInstall(codexHome);
-
-    const content = readCodexConfig(codexHome);
-    assert.strictEqual(countMatches(content, /^\[(?:"features"|'features'|features)\]\s*$/gm), 1, 'keeps one features table');
-    assert.strictEqual(countMatches(content, /^"codex_hooks" = true$/gm), 1, 'normalizes the quoted codex_hooks key to true');
-    assert.strictEqual(countMatches(content, /^\[features\]\s*$/gm), 0, 'does not prepend a second bare features table');
-    assert.ok(content.includes('other_feature = true'), 'preserves existing feature keys');
-    assert.strictEqual(countMatches(content, /gsd-update-check\.js/g), 1, 'keeps one GSD update hook');
-    assertNoDraftRootKeys(content);
-  });
-
-  test('quoted table headers containing # are parsed without treating # as a comment start', () => {
-    writeCodexConfig(codexHome, [
-      '[features."a#b"]',
-      'enabled = true',
-      '',
-      '[model]',
-      'name = "o3"',
-      '',
-    ].join('\n'));
-
-    runCodexInstall(codexHome);
-    runCodexInstall(codexHome);
-
-    const content = readCodexConfig(codexHome);
-    assert.ok(content.includes('[features."a#b"]\nenabled = true'), 'preserves the quoted nested features table');
-    assert.strictEqual(countMatches(content, /^\[features\]\s*$/gm), 1, 'adds one real top-level features table');
-    assert.strictEqual(countMatches(content, /^codex_hooks = true$/gm), 1, 'adds one codex_hooks key');
-    assert.strictEqual(countMatches(content, /gsd-update-check\.js/g), 1, 'remains idempotent for the GSD hook block');
-    assertNoDraftRootKeys(content);
-  });
-
-  test('existing dotted features config stays dotted and does not grow a [features] table', () => {
-    writeCodexConfig(codexHome, [
-      'features.other_feature = true',
-      '',
-      '[model]',
-      'name = "o3"',
-      '',
-    ].join('\n'));
-
-    runCodexInstall(codexHome);
-    runCodexInstall(codexHome);
-
-    const content = readCodexConfig(codexHome);
-    assert.strictEqual(countMatches(content, /^\[features\]\s*$/gm), 0, 'does not add a [features] table');
-    assert.strictEqual(countMatches(content, /^features\.codex_hooks = true$/gm), 1, 'adds one dotted codex_hooks key');
-    assert.ok(content.includes('features.other_feature = true'), 'preserves existing dotted features key');
-    assert.strictEqual(countMatches(content, /gsd-update-check\.js/g), 1, 'adds one GSD update hook for dotted codex_hooks and remains idempotent');
-    assertNoDraftRootKeys(content);
-  });
-
-  test('root inline-table features assignments are left untouched without appending invalid dotted keys or hooks', () => {
-    writeCodexConfig(codexHome, [
-      'features = { other_feature = true }',
-      '',
-      '[model]',
-      'name = "o3"',
-      '',
-    ].join('\n'));
-
-    runCodexInstall(codexHome);
-    runCodexInstall(codexHome);
-
-    const content = readCodexConfig(codexHome);
-    assert.ok(content.includes('features = { other_feature = true }'), 'preserves the root inline-table assignment');
-    assert.strictEqual(countMatches(content, /^features\.codex_hooks = true$/gm), 0, 'does not append an invalid dotted codex_hooks key');
-    assert.strictEqual(countMatches(content, /^\[features\]\s*$/gm), 0, 'does not prepend a features table');
-    assert.strictEqual(countMatches(content, /gsd-update-check\.js/g), 0, 'does not add the GSD hook block when codex_hooks cannot be enabled safely');
-    assert.ok(content.includes('[agents.gsd-executor]'), 'still installs the managed agent block');
-    assertNoDraftRootKeys(content);
-  });
-
-  test('root scalar features assignments are left untouched without appending invalid dotted keys or hooks', () => {
-    writeCodexConfig(codexHome, [
-      'features = "disabled"',
-      '',
-      '[model]',
-      'name = "o3"',
-      '',
-    ].join('\n'));
-
-    runCodexInstall(codexHome);
-    runCodexInstall(codexHome);
-
-    const content = readCodexConfig(codexHome);
-    assert.ok(content.includes('features = "disabled"'), 'preserves the root scalar assignment');
-    assert.strictEqual(countMatches(content, /^features\.codex_hooks = true$/gm), 0, 'does not append an invalid dotted codex_hooks key');
-    assert.strictEqual(countMatches(content, /^\[features\]\s*$/gm), 0, 'does not prepend a features table');
-    assert.strictEqual(countMatches(content, /gsd-update-check\.js/g), 0, 'does not add the GSD hook block when codex_hooks cannot be enabled safely');
-    assert.ok(content.includes('[agents.gsd-executor]'), 'still installs the managed agent block');
-    assertNoDraftRootKeys(content);
-  });
-
-  test('quoted dotted codex_hooks keys stay dotted and are normalized without duplication', () => {
-    writeCodexConfig(codexHome, [
-      'features."codex_hooks" = false',
-      'features.other_feature = true',
-      '',
-      '[model]',
-      'name = "o3"',
-      '',
-    ].join('\n'));
-
-    runCodexInstall(codexHome);
-    runCodexInstall(codexHome);
-
-    const content = readCodexConfig(codexHome);
-    assert.strictEqual(countMatches(content, /^\[features\]\s*$/gm), 0, 'does not add a [features] table');
-    assert.strictEqual(countMatches(content, /^features\."codex_hooks" = true$/gm), 1, 'normalizes the quoted dotted key to true');
-    assert.strictEqual(countMatches(content, /^features\.codex_hooks = true$/gm), 0, 'does not append a bare dotted duplicate');
-    assert.ok(content.includes('features.other_feature = true'), 'preserves other dotted features keys');
-    assert.strictEqual(countMatches(content, /gsd-update-check\.js/g), 1, 'adds one GSD update hook for quoted dotted codex_hooks and remains idempotent');
-    assertNoDraftRootKeys(content);
-  });
-
-  test('multiline dotted features assignments insert codex_hooks after the full assignment block', () => {
-    writeCodexConfig(codexHome, [
-      'features.notes = """',
-      'keep-me',
-      '"""',
-      '',
-      '[model]',
-      'name = "o3"',
-      '',
-    ].join('\n'));
-
-    runCodexInstall(codexHome);
-    runCodexInstall(codexHome);
-
-    const content = readCodexConfig(codexHome);
-    assert.ok(content.includes('features.notes = """\nkeep-me\n"""'), 'preserves the multiline dotted assignment');
-    assert.strictEqual(countMatches(content, /^features\.codex_hooks = true$/gm), 1, 'adds one dotted codex_hooks key');
-    assert.ok(content.indexOf('features.codex_hooks = true') > content.indexOf('"""'), 'inserts codex_hooks after the multiline assignment closes');
-    assert.ok(content.indexOf('features.codex_hooks = true') < content.indexOf('[model]'), 'inserts codex_hooks before the next table');
-    assertNoDraftRootKeys(content);
-  });
-
-  test('existing empty [features] table is populated with one codex_hooks key', () => {
-    writeCodexConfig(codexHome, '[features]\r\n\r\n[model]\r\nname = "o3"\r\n');
-
-    runCodexInstall(codexHome);
-
-    const content = readCodexConfig(codexHome);
-    assert.strictEqual(countMatches(content, /^\[features\]\s*$/gm), 1, 'keeps one [features] section');
-    assert.strictEqual(countMatches(content, /^codex_hooks = true$/gm), 1, 'adds one codex_hooks key');
-    assert.ok(content.includes('[features]\r\n\r\ncodex_hooks = true\r\n'), 'adds codex_hooks to empty table');
-    assertUsesOnlyEol(content, '\r\n');
-    assertNoDraftRootKeys(content);
-  });
-
-  test('multiline strings inside [features] do not create fake tables or fake codex_hooks matches', () => {
-    writeCodexConfig(codexHome, [
-      '[features]',
-      'notes = \'\'\'',
-      '[model]',
-      'codex_hooks = false',
-      '\'\'\'',
-      'other_feature = true',
-      '',
-      '[[hooks]]',
-      'event = "AfterCommand"',
-      'command = "echo custom-after-command"',
-      '',
-    ].join('\n'));
-
-    runCodexInstall(codexHome);
-
-    const content = readCodexConfig(codexHome);
-    assert.strictEqual(countMatches(content, /^\[features\]\s*$/gm), 1, 'keeps one [features] section');
-    assert.strictEqual(countMatches(content, /^codex_hooks = true$/gm), 1, 'adds a real codex_hooks key once');
-    assert.ok(content.includes('notes = \'\'\'\n[model]\ncodex_hooks = false\n\'\'\''), 'preserves multiline string content');
-    assert.strictEqual(countMatches(content, /^codex_hooks = false$/gm), 1, 'does not rewrite codex_hooks text inside multiline string');
-    assert.ok(content.indexOf('codex_hooks = true') > content.indexOf('other_feature = true'), 'does not stop the features section at multiline string content');
-    assert.ok(content.indexOf('codex_hooks = true') < content.indexOf('[[hooks]]'), 'inserts the real codex_hooks key before the next table');
-    assertNoDraftRootKeys(content);
-  });
-
-  test('non-boolean codex_hooks assignments are normalized to true without duplication', () => {
-    writeCodexConfig(codexHome, [
-      '[features]',
-      'codex_hooks = "sometimes"',
-      'other_feature = true',
-      '',
-      '[model]',
-      'name = "o3"',
-      '',
-    ].join('\n'));
-
-    runCodexInstall(codexHome);
-
-    const content = readCodexConfig(codexHome);
-    assert.strictEqual(countMatches(content, /^\[features\]\s*$/gm), 1, 'keeps one [features] section');
-    assert.strictEqual(countMatches(content, /^codex_hooks = true$/gm), 1, 'normalizes to one true value');
-    assert.ok(!content.includes('codex_hooks = "sometimes"'), 'removes non-boolean value');
-    assert.ok(content.includes('other_feature = true'), 'preserves other feature keys');
-    assertNoDraftRootKeys(content);
-  });
-
-  test('multiline basic-string codex_hooks assignments are fully normalized without leaving trailing lines behind', () => {
-    writeCodexConfig(codexHome, [
-      '[features]',
-      'codex_hooks = """',
-      'multiline-basic-sentinel',
-      'still-in-string',
-      '"""',
-      'other_feature = true',
-      '',
-      '[model]',
-      'name = "o3"',
-      '',
-    ].join('\n'));
-
-    runCodexInstall(codexHome);
-    runCodexInstall(codexHome);
-
-    const content = readCodexConfig(codexHome);
-    assert.strictEqual(countMatches(content, /^codex_hooks = true$/gm), 1, 'replaces the multiline basic-string assignment with one true value');
-    assert.ok(!content.includes('multiline-basic-sentinel'), 'removes multiline basic-string continuation lines');
-    assert.ok(content.includes('other_feature = true'), 'preserves following feature keys');
-    assert.strictEqual(countMatches(content, /gsd-update-check\.js/g), 1, 'remains idempotent for the GSD hook block');
-    assertNoDraftRootKeys(content);
-  });
-
-  test('multiline literal-string codex_hooks assignments are fully normalized without leaving trailing lines behind', () => {
-    writeCodexConfig(codexHome, [
-      '[features]',
-      'codex_hooks = \'\'\'',
-      'multiline-literal-sentinel',
-      'still-in-literal',
-      '\'\'\'',
-      'other_feature = true',
-      '',
-      '[model]',
-      'name = "o3"',
-      '',
-    ].join('\n'));
-
-    runCodexInstall(codexHome);
-    runCodexInstall(codexHome);
-
-    const content = readCodexConfig(codexHome);
-    assert.strictEqual(countMatches(content, /^codex_hooks = true$/gm), 1, 'replaces the multiline literal-string assignment with one true value');
-    assert.ok(!content.includes('multiline-literal-sentinel'), 'removes multiline literal-string continuation lines');
-    assert.ok(content.includes('other_feature = true'), 'preserves following feature keys');
-    assert.strictEqual(countMatches(content, /gsd-update-check\.js/g), 1, 'remains idempotent for the GSD hook block');
-    assertNoDraftRootKeys(content);
-  });
-
-  test('multiline array codex_hooks assignments are fully normalized without leaving trailing lines behind', () => {
-    writeCodexConfig(codexHome, [
-      '[features]',
-      'codex_hooks = [',
-      '  "array-sentinel-1",',
-      '  "array-sentinel-2",',
-      ']',
-      'other_feature = true',
-      '',
-      '[model]',
-      'name = "o3"',
-      '',
-    ].join('\n'));
-
-    runCodexInstall(codexHome);
-    runCodexInstall(codexHome);
-
-    const content = readCodexConfig(codexHome);
-    assert.strictEqual(countMatches(content, /^codex_hooks = true$/gm), 1, 'replaces the multiline array assignment with one true value');
-    assert.ok(!content.includes('array-sentinel-1'), 'removes multiline array continuation lines');
-    assert.ok(!content.includes('array-sentinel-2'), 'removes multiline array continuation lines');
-    assert.ok(content.includes('other_feature = true'), 'preserves following feature keys');
-    assert.strictEqual(countMatches(content, /gsd-update-check\.js/g), 1, 'remains idempotent for the GSD hook block');
-    assertNoDraftRootKeys(content);
-  });
-
-  test('triple-quoted codex_hooks values keep inline comments when normalized', () => {
-    writeCodexConfig(codexHome, [
-      '[features]',
-      'codex_hooks = """sometimes""" # keep me',
-      'other_feature = true',
-      '',
-      '[model]',
-      'name = "o3"',
-      '',
-    ].join('\n'));
-
-    runCodexInstall(codexHome);
-
-    const content = readCodexConfig(codexHome);
-    assert.strictEqual(countMatches(content, /^\[features\]\s*$/gm), 1, 'keeps one [features] section');
-    assert.strictEqual(countMatches(content, /^codex_hooks = true # keep me$/gm), 1, 'normalizes to true and preserves inline comment');
-    assert.ok(!content.includes('"""sometimes"""'), 'removes the old triple-quoted value');
-    assert.ok(content.includes('other_feature = true'), 'preserves other feature keys');
-    assertNoDraftRootKeys(content);
-  });
-
-  test('existing CRLF codex_hooks = true stays single and preserves non-GSD hooks', () => {
-    writeCodexConfig(codexHome, [
-      '[features]',
-      'codex_hooks = true',
-      'other_feature = true',
-      '',
-      '[[hooks]]',
-      'event = "AfterCommand"',
-      'command = "echo custom-after-command"',
-      '',
-    ].join('\r\n'));
-
-    runCodexInstall(codexHome);
-    runCodexInstall(codexHome);
-
-    const content = readCodexConfig(codexHome);
-    assert.strictEqual(countMatches(content, /^\[features\]\s*$/gm), 1, 'keeps one [features] section');
-    assert.strictEqual(countMatches(content, /^codex_hooks = true$/gm), 1, 'keeps one codex_hooks = true');
-    assert.ok(content.includes('other_feature = true'), 'preserves other feature keys');
-    assert.strictEqual(countMatches(content, /echo custom-after-command/g), 1, 'preserves non-GSD hook exactly once');
-    assert.strictEqual(countMatches(content, /gsd-update-check\.js/g), 1, 'keeps one GSD update hook');
-    assertUsesOnlyEol(content, '\r\n');
-    assertNoDraftRootKeys(content);
-  });
-
-  test('codex_hooks = true with an inline comment is treated as enabled for hook installation', () => {
-    writeCodexConfig(codexHome, [
-      '[features]',
-      'codex_hooks = true # keep me',
-      'other_feature = true',
-      '',
-      '[model]',
-      'name = "o3"',
-      '',
-    ].join('\n'));
-
-    runCodexInstall(codexHome);
-    runCodexInstall(codexHome);
-
-    const content = readCodexConfig(codexHome);
-    assert.strictEqual(countMatches(content, /^\[features\]\s*$/gm), 1, 'keeps one [features] section');
-    assert.strictEqual(countMatches(content, /^codex_hooks = true # keep me$/gm), 1, 'preserves the commented true value');
-    assert.ok(content.includes('other_feature = true'), 'preserves other feature keys');
-    assert.strictEqual(countMatches(content, /gsd-update-check\.js/g), 1, 'adds the GSD update hook once');
-    assertNoDraftRootKeys(content);
-  });
-
-  test('mixed-EOL configs use the first newline style for inserted Codex content', () => {
-    writeCodexConfig(codexHome, '# first line wins\n[model]\r\nname = "o3"\r\n');
-
-    runCodexInstall(codexHome);
-    runCodexInstall(codexHome);
-
-    const content = readCodexConfig(codexHome);
-    // [features] is inserted after top-level lines, before [model] — not prepended
-    assert.ok(content.includes('# first line wins\n\n[features]\ncodex_hooks = true\n'), 'inserts features after top-level lines using first newline style');
-    assert.ok(content.includes(`# GSD Agent Configuration — managed by get-shit-done installer\n`), 'writes the managed agent block using the first newline style');
-    assert.ok(content.includes('# GSD Hooks\n[[hooks]]\nevent = "SessionStart"\n'), 'writes the GSD hook block using the first newline style');
-    assert.ok(content.includes('[model]\r\nname = "o3"'), 'preserves the existing CRLF model lines');
-    assert.strictEqual(countMatches(content, /^codex_hooks = true$/gm), 1, 'remains idempotent on repeated installs');
-    assert.strictEqual(countMatches(content, /gsd-update-check\.js/g), 1, 'does not duplicate the GSD hook block');
-    assertNoDraftRootKeys(content);
+    assert.ok(content.startsWith(original + '\n\n' + GSD_CODEX_MARKER + '\n'));
+    assert.ok(content.includes('# GSD Hooks\n[[hooks.SessionStart]]\n'));
   });
 });
 
@@ -1331,14 +978,14 @@ describe('Codex uninstall symmetry for hook-enabled configs', () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  test('fresh install removes the GSD-added codex_hooks feature on uninstall', () => {
+  test('fresh install leaves no managed content on uninstall', () => {
     runCodexInstall(codexHome);
 
     const cleaned = stripGsdFromCodexConfig(readCodexConfig(codexHome));
     assert.strictEqual(cleaned, null, 'fresh GSD-only config strips back to nothing');
   });
 
-  test('install then uninstall removes [features].codex_hooks while preserving other feature keys, comments, hooks, and CRLF', () => {
+  test('install then uninstall preserves other feature keys, comments, hooks, and CRLF', () => {
     writeCodexConfig(codexHome, [
       '[features]',
       '# keep me',
@@ -1358,16 +1005,16 @@ describe('Codex uninstall symmetry for hook-enabled configs', () => {
     const cleaned = stripGsdFromCodexConfig(readCodexConfig(codexHome));
     assert.ok(cleaned, 'preserves user config after uninstall cleanup');
     assert.strictEqual(countMatches(cleaned, /^\[features\](?:\s*#.*)?$/gm), 1, 'keeps the existing features table');
-    assert.strictEqual(countMatches(cleaned, /^codex_hooks = true$/gm), 0, 'removes the GSD-added codex_hooks key');
+    assert.strictEqual(countMatches(cleaned, /^codex_hooks = true$/gm), 0, 'no leftover codex_hooks key');
     assert.ok(cleaned.includes('# keep me'), 'preserves user comments in [features]');
     assert.ok(cleaned.includes('other_feature = true'), 'preserves other feature keys');
     assert.strictEqual(countMatches(cleaned, /echo custom-after-command/g), 1, 'preserves non-GSD hooks');
-    assert.strictEqual(countMatches(cleaned, /gsd-update-check\.js/g), 0, 'removes only the GSD update hook');
+    assert.strictEqual(countMatches(cleaned, /gsd-check-update\.cjs/g), 0, 'removes only the GSD update hook');
     assert.strictEqual(countMatches(cleaned, /\[agents\.gsd-/g), 0, 'removes managed GSD agent sections');
     assertUsesOnlyEol(cleaned, '\r\n');
   });
 
-  test('install then uninstall removes dotted features.codex_hooks without creating a [features] table', () => {
+  test('install then uninstall preserves dotted features without creating a [features] table', () => {
     writeCodexConfig(codexHome, [
       'features.other_feature = true',
       '',
@@ -1384,10 +1031,10 @@ describe('Codex uninstall symmetry for hook-enabled configs', () => {
 
     const cleaned = stripGsdFromCodexConfig(readCodexConfig(codexHome));
     assert.ok(cleaned.includes('features.other_feature = true'), 'preserves other dotted feature keys');
-    assert.strictEqual(countMatches(cleaned, /^features\.codex_hooks = true$/gm), 0, 'removes the dotted GSD codex_hooks key');
+    assert.strictEqual(countMatches(cleaned, /^features\.codex_hooks = true$/gm), 0, 'no leftover dotted codex_hooks key');
     assert.strictEqual(countMatches(cleaned, /^\[features\]\s*$/gm), 0, 'does not leave behind a [features] table');
     assert.strictEqual(countMatches(cleaned, /echo custom-after-command/g), 1, 'preserves non-GSD hooks');
-    assert.strictEqual(countMatches(cleaned, /gsd-update-check\.js/g), 0, 'removes the GSD update hook');
+    assert.strictEqual(countMatches(cleaned, /gsd-check-update\.cjs/g), 0, 'removes the GSD update hook');
   });
 
   test('install then uninstall preserves a pre-existing [features].codex_hooks = true', () => {
@@ -1406,7 +1053,7 @@ describe('Codex uninstall symmetry for hook-enabled configs', () => {
     const cleaned = stripGsdFromCodexConfig(readCodexConfig(codexHome));
     assert.ok(cleaned.includes('[features]\ncodex_hooks = true\nother_feature = true'), 'preserves the user-authored codex_hooks assignment');
     assert.strictEqual(countMatches(cleaned, /^codex_hooks = true$/gm), 1, 'keeps the pre-existing codex_hooks key');
-    assert.strictEqual(countMatches(cleaned, /gsd-update-check\.js/g), 0, 'removes the GSD update hook');
+    assert.strictEqual(countMatches(cleaned, /gsd-check-update\.cjs/g), 0, 'removes the GSD update hook');
     assert.strictEqual(countMatches(cleaned, /\[agents\.gsd-/g), 0, 'removes managed GSD agent sections');
   });
 
@@ -1426,7 +1073,7 @@ describe('Codex uninstall symmetry for hook-enabled configs', () => {
     const cleaned = stripGsdFromCodexConfig(readCodexConfig(codexHome));
     assert.ok(cleaned.includes('[features]\n"codex_hooks" = true\nother_feature = true'), 'preserves the user-authored quoted codex_hooks assignment');
     assert.strictEqual(countMatches(cleaned, /^"codex_hooks" = true$/gm), 1, 'keeps the pre-existing quoted codex_hooks key');
-    assert.strictEqual(countMatches(cleaned, /gsd-update-check\.js/g), 0, 'removes the GSD update hook');
+    assert.strictEqual(countMatches(cleaned, /gsd-check-update\.cjs/g), 0, 'removes the GSD update hook');
     assert.strictEqual(countMatches(cleaned, /\[agents\.gsd-/g), 0, 'removes managed GSD agent sections');
   });
 
@@ -1445,7 +1092,7 @@ describe('Codex uninstall symmetry for hook-enabled configs', () => {
     const cleaned = stripGsdFromCodexConfig(readCodexConfig(codexHome));
     assert.ok(cleaned.includes('features.codex_hooks = true\nfeatures.other_feature = true'), 'preserves the user-authored dotted codex_hooks assignment');
     assert.strictEqual(countMatches(cleaned, /^features\.codex_hooks = true$/gm), 1, 'keeps the pre-existing dotted codex_hooks key');
-    assert.strictEqual(countMatches(cleaned, /gsd-update-check\.js/g), 0, 'removes the GSD update hook');
+    assert.strictEqual(countMatches(cleaned, /gsd-check-update\.cjs/g), 0, 'removes the GSD update hook');
     assert.strictEqual(countMatches(cleaned, /\[agents\.gsd-/g), 0, 'removes managed GSD agent sections');
   });
 
@@ -1483,8 +1130,8 @@ describe('Codex uninstall symmetry for hook-enabled configs', () => {
 
     const cleaned = stripGsdFromCodexConfig(readCodexConfig(codexHome));
     assert.ok(cleaned.includes('# first line wins\n[features]\r\nother_feature = true\r\n\r\n[model]\r\nname = "o3"'), 'preserves the original mixed-EOL user content');
-    assert.strictEqual(countMatches(cleaned, /^codex_hooks = true$/gm), 0, 'removes the injected codex_hooks key');
-    assert.strictEqual(countMatches(cleaned, /gsd-update-check\.js/g), 0, 'removes the GSD update hook');
+    assert.strictEqual(countMatches(cleaned, /^codex_hooks = true$/gm), 0, 'no injected codex_hooks key');
+    assert.strictEqual(countMatches(cleaned, /gsd-check-update\.cjs/g), 0, 'removes the GSD update hook');
     assert.strictEqual(countMatches(cleaned, /\[agents\.gsd-/g), 0, 'removes managed GSD agent sections');
   });
 });

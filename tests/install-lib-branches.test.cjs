@@ -159,6 +159,7 @@ describe('toml.getTomlLineRecords / getTomlTableSections', () => {
     assert.deepStrictEqual(keysOf(`a.b = 1\n"x.y" . 'z' = 2\n`).slice(0, 2), ['a.b', 'x.y.z']);
   });
   test('rejects malformed keys', () => {
+    assert.deepStrictEqual(keysOf(`a. = 1\n"a". = 2\n'a.' = 3\n`).slice(0, 3), [null, null, 'a.']);
     assert.deepStrictEqual(keysOf(`1$ = 1\n'open' x = 1\n"bad\\" = 1\n`).slice(0, 3), [null, null, null]);
     assert.strictEqual(keysOf(`a b = 1\n`)[0], null);
     assert.strictEqual(keysOf(`= 1\n`)[0], null);
@@ -179,9 +180,29 @@ describe('toml.getTomlLineRecords / getTomlTableSections', () => {
     assert.strictEqual(sections[1].end, content.length);
   });
   test('invalid headers are not sections', () => {
-    const bad = ['[a', '[a] junk', '[a # c]', '[]', '[a b]', '["a]'];
+    const bad = ['[a', '[a] junk', '[a # c]', '[]', '[a b]', '["a]', '[a.]', '[[a. ]]'];
     for (const line of bad) {
       assert.deepStrictEqual(toml.getTomlTableSections(line + '\n'), [], line);
+    }
+  });
+  test('Codex merge and removal preserve incomplete user paths', () => {
+    const { mergeCodexConfig, stripGsdFromCodexConfig } = require('../bin/lib/codex-config');
+    const { GSD_CODEX_MARKER } = require('../bin/lib/codex-hooks-feature');
+    const file = path.join(tmp(), 'config.toml');
+    const block = `${GSD_CODEX_MARKER}\n[agents.gsd-test]\nconfig_file = "test.toml"\n`;
+    for (const eol of ['\n', '\r\n']) {
+      const user = [
+        'features.codex_hooks. = false', '[agents.gsd-user.]', 'keep = true',
+        '[agents]', 'max_threads = 8', '["agents.gsd-personal"]', 'preserve = true', '',
+      ].join(eol);
+      write(file, user);
+      assert.strictEqual(stripGsdFromCodexConfig(user), user);
+      mergeCodexConfig(file, block);
+      mergeCodexConfig(file, block);
+      const installed = fs.readFileSync(file, 'utf8');
+      assert.ok(installed.startsWith(user));
+      assert.strictEqual(stripGsdFromCodexConfig(installed), user);
+      assert.strictEqual(stripGsdFromCodexConfig(block.replace(/\n/g, eol) + user), user);
     }
   });
   test('quoted header segments with escapes and literal quotes', () => {

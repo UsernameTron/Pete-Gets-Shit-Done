@@ -197,6 +197,9 @@ function cleanSettings(ctx) {
 function removeSharedArtifacts(ctx) {
   removeCoreSkill(ctx);
   removeAgents(ctx);
+  // Codex owns only the update script inside get-shit-done, never settings.json,
+  // the host's package.json or the separate top-level hooks directory.
+  if (ctx.runtime === 'codex') return;
   removeHooks(ctx);
   removeCommonJsMarker(ctx);
   cleanSettings(ctx);

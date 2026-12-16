@@ -1,9 +1,9 @@
 const fs = require('fs');
 const path = require('path');
-const { GSD_CODEX_MARKER, getManagedCodexHooksOwnership, stripCodexHooksFeatureAssignments } = require('./codex-hooks-feature');
+const { GSD_CODEX_MARKER, stripManagedCodexMarkers } = require('./codex-hooks-feature');
 const { extractFrontmatterAndBody, extractFrontmatterField, toSingleLine } = require('./converters/shared');
 const { detectLineEnding } = require('./toml-lexer');
-const { collapseTomlBlankLines, getTomlLineRecords, getTomlTableSections } = require('./toml');
+const { getTomlLineRecords, getTomlTableSections, removeContentRanges } = require('./toml');
 
 const CODEX_AGENT_SANDBOX = {
   'gsd-executor': 'workspace-write',
@@ -71,59 +71,11 @@ function generateCodexConfigBlock(agents, targetDir) {
   for (const { name, description } of agents) {
     lines.push(`[agents.${name}]`);
     lines.push(`description = ${JSON.stringify(description)}`);
-    lines.push(`config_file = "${agentsPrefix}/${name}.toml"`);
+    lines.push(`config_file = ${JSON.stringify(`${agentsPrefix}/${name}.toml`)}`);
     lines.push('');
   }
 
   return lines.join('\n');
-}
-
-function stripCodexGsdAgentSections(content) {
-  return content.replace(/^\[agents\.gsd-[^\]]+\]\n(?:(?!\[)[^\n]*\n?)*/gm, '');
-}
-
-/**
- * Strip GSD sections from Codex config.toml content.
- * Returns cleaned content, or null if file would be empty.
- */
-function stripGsdFromCodexConfig(content) {
-  const eol = detectLineEnding(content);
-  const markerIndex = content.indexOf(GSD_CODEX_MARKER);
-  const codexHooksOwnership = getManagedCodexHooksOwnership(content);
-
-  if (markerIndex !== -1) {
-    // Has GSD marker — remove everything from marker to EOF
-    let before = content.substring(0, markerIndex);
-    before = stripCodexHooksFeatureAssignments(before, codexHooksOwnership);
-    // Also strip GSD-injected feature keys above the marker (Case 3 inject)
-    before = before.replace(/^multi_agent\s*=\s*true\s*(?:\r?\n)?/m, '');
-    before = before.replace(/^default_mode_request_user_input\s*=\s*true\s*(?:\r?\n)?/m, '');
-    before = before.replace(/^\[features\]\s*\n(?=\[|$)/m, '');
-    before = before.replace(/^\[agents\]\s*\n(?=\[|$)/m, '');
-    before = before.replace(/^(?:\r?\n)+/, '').trimEnd();
-    if (!before) return null;
-    return before + eol;
-  }
-
-  // No marker but may have GSD-injected feature keys
-  let cleaned = content;
-  cleaned = stripCodexHooksFeatureAssignments(cleaned, codexHooksOwnership);
-  cleaned = cleaned.replace(/^multi_agent\s*=\s*true\s*(?:\r?\n)?/m, '');
-  cleaned = cleaned.replace(/^default_mode_request_user_input\s*=\s*true\s*(?:\r?\n)?/m, '');
-
-  // Remove [agents.gsd-*] sections (from header to next section or EOF)
-  cleaned = stripCodexGsdAgentSections(cleaned);
-
-  // Remove [features] section if now empty (only header, no keys before next section)
-  cleaned = cleaned.replace(/^\[features\]\s*\n(?=\[|$)/m, '');
-
-  // Remove [agents] section if now empty
-  cleaned = cleaned.replace(/^\[agents\]\s*\n(?=\[|$)/m, '');
-
-  cleaned = cleaned.replace(/^(?:\r?\n)+/, '').trimEnd();
-
-  if (!cleaned) return null;
-  return cleaned + eol;
 }
 
 function isLegacyGsdAgentsSection(body) {
@@ -155,71 +107,54 @@ function isLegacyGsdAgentsSection(body) {
   return sawLegacyKey;
 }
 
-function stripLeakedGsdCodexSections(content) {
-  const leakedSections = getTomlTableSections(content)
-    .filter((section) =>
-      section.path.startsWith('agents.gsd-') ||
-      (
-        section.path === 'agents' &&
-        isLegacyGsdAgentsSection(content.slice(section.headerEnd, section.end))
-      )
-    );
-
-  if (leakedSections.length === 0) {
-    return content;
-  }
-
-  let cleaned = '';
-  let cursor = 0;
-
-  for (const section of leakedSections) {
-    cleaned += content.slice(cursor, section.start);
-    cursor = section.end;
-  }
-
-  cleaned += content.slice(cursor);
-  return collapseTomlBlankLines(cleaned);
+// A literal ["agents.gsd-foo"] key is unrelated to the [agents.gsd-foo] role.
+function isGsdAgentTable(section) {
+  return section?.segments.length === 2 && !section.array &&
+    section.segments[0] === 'agents' && section.segments[1].startsWith('gsd-');
 }
 
 /**
- * Merge GSD config block into an existing or new config.toml.
- * Three cases: new file, existing with GSD marker, existing without marker.
+ * Clean up only managed TOML sections. A marker identifies installer text,
+ * never ownership of everything through EOF. Keep user comments and settings.
  */
-function mergeCodexConfig(configPath, gsdBlock) {
-  // Case 1: No config.toml — create fresh
-  if (!fs.existsSync(configPath)) {
-    fs.writeFileSync(configPath, gsdBlock + '\n');
-    return;
-  }
+function stripGsdFromCodexConfig(content) {
+  const sections = getTomlTableSections(content);
+  const ranges = [];
+  for (const [index, section] of sections.entries()) {
+    const body = content.slice(section.headerEnd, section.end);
+    // Old installers left a redundant [agents] directly before stale GSD roles.
+    const leakedAgents = section.path === 'agents' && !section.array &&
+      isGsdAgentTable(sections[index + 1]) && isLegacyGsdAgentsSection(body) &&
+      getTomlLineRecords(content.slice(section.end)).some(line =>
+        !line.startsInMultilineString && line.text === GSD_CODEX_MARKER
+      );
+    if (!isGsdAgentTable(section) && !leakedAgents) continue;
 
-  const existing = fs.readFileSync(configPath, 'utf8');
-  const eol = detectLineEnding(existing);
-  const normalizedGsdBlock = gsdBlock.replace(/\r?\n/g, eol);
-  const markerIndex = existing.indexOf(GSD_CODEX_MARKER);
-
-  // Case 2: Has GSD marker — truncate and re-append
-  if (markerIndex !== -1) {
-    let before = existing.substring(0, markerIndex).trimEnd();
-    if (before) {
-      // Strip any GSD-managed sections that leaked above the marker from previous installs
-      before = stripLeakedGsdCodexSections(before).trimEnd();
-
-      fs.writeFileSync(configPath, before + eol + eol + normalizedGsdBlock + eol);
-    } else {
-      fs.writeFileSync(configPath, normalizedGsdBlock + eol);
+    // Preserve trailing comments and stop at any unparseable user line.
+    // An incomplete table header must not extend the installer's ownership.
+    let end = section.headerEnd;
+    for (const line of getTomlLineRecords(body)) {
+      if (!line.startsInMultilineString) {
+        if (!line.text.trim() || line.text.trim().startsWith('#')) continue;
+        if (!line.keySegments) break;
+      }
+      end = section.headerEnd + line.end + line.eol.length;
     }
-    return;
+    ranges.push({ start: section.start, end });
   }
 
-  // Case 3: No marker — append GSD block
-  let content = stripLeakedGsdCodexSections(existing).trimEnd();
-  if (content) {
-    content = content + eol + eol + normalizedGsdBlock + eol;
-  } else {
-    content = normalizedGsdBlock + eol;
-  }
+  const cleaned = stripManagedCodexMarkers(removeContentRanges(content, ranges))
+    .replace(/^(?:\r?\n)+/, '').trimEnd();
+  return cleaned ? cleaned + detectLineEnding(content) : null;
+}
 
-  fs.writeFileSync(configPath, content);
+/** Merge the current GSD config without discarding user tables after a previous install. */
+function mergeCodexConfig(configPath, gsdBlock) {
+  const existing = fs.existsSync(configPath) ? fs.readFileSync(configPath, 'utf8') : '';
+  const eol = detectLineEnding(existing);
+  const user = stripGsdFromCodexConfig(existing);
+  const block = gsdBlock.replace(/\r?\n/g, eol);
+  fs.writeFileSync(configPath, (user ? user + eol : '') + block + eol);
 }
 
 /**
