@@ -8,9 +8,7 @@ Meta-prompting, context engineering, spec-driven development, safety hooks, and 
 
 Technical deep-dive: see [docs/README-technical.md](docs/README-technical.md).
 
-```
-npx get-shit-done-cc@latest
-```
+Use the [local checkout](#getting-started) for this fork. The package registry distributes a different project.
 
 Works on Mac, Windows, and Linux.
 
@@ -52,15 +50,14 @@ People who want to describe what they want and have it built correctly — witho
 
 ## What You Get
 
-GSD is two layers in one install:
+GSD combines an execution engine and a governance framework.
 
 | Layer | What it does | Components |
 |-------|-------------|------------|
 | Execution Engine | discuss → plan → execute → verify → ship | 68 commands, 17 agents, 7 hooks, wave-based parallel execution |
 | Governance Framework | Session management, safety guardrails, project standards, extension generation | CLAUDE.md template, 10 hooks, permission rules, 2 plugin engines (33 skills, 7 subagents), 8 reference docs |
-| Intelligence Layer (v2.0) | Dynamic model routing, task classification, execution history, adaptive workflows | model-profiles.cjs, history.cjs — all opt-in, off by default |
 
-The execution engine handles *how* your code gets built. The governance framework handles *what rules it follows* while building it. The intelligence layer makes the engine *smarter over time* — routing tasks to the right model tier and adapting workflow gates based on complexity and history.
+Model selection uses the configured profile and overrides. `model-profiles.cjs` holds model choices and `history.cjs` records execution history.
 
 The full inventory:
 
@@ -73,16 +70,16 @@ The full inventory:
 | Plugin subagents | 7 |
 | Session commands | 9 (`/prime`, `/wrap`, `/agents`, `/agent-setup`, etc.) |
 | Test suites | 617 |
-| Test assertions | 3,074 |
+| Test assertions | 3,084 |
 | Reference docs | 8 (CLI, skills, hooks, MCP, settings, subagents, threat model, necessity gate) |
 
 ## Getting Started
 
-```
-npx get-shit-done-cc@latest
-```
+For a fresh installation, run the local installer from the root of this fork. Check existing runtime customizations first. In particular, a global Codex install can replace an existing skill port.
 
-The installer asks two questions. That's it.
+```bash
+node bin/install.js
+```
 
 **Runtime** — Claude Code, OpenCode, Gemini, Codex, Copilot, Cursor, Windsurf, Antigravity, or all. Interactive multi-select, so you can pick multiple runtimes in a single install session.
 
@@ -110,11 +107,7 @@ Verify it worked:
 
 ## Staying Updated
 
-GSD moves fast. Update when you remember to:
-
-```
-npx get-shit-done-cc@latest
-```
+Use a reviewed revision of this fork for updates. Preserve any locally adapted skills and disabled commands. For a customized Claude setup, follow the distribution procedure in `tasks/lessons.md`.
 
 ## Non-interactive Install (Docker, CI, Scripts)
 
@@ -123,37 +116,37 @@ npx get-shit-done-cc@latest
 
 ```bash
 # Claude Code
-npx get-shit-done-cc --claude --global   # Install to ~/.claude/
-npx get-shit-done-cc --claude --local    # Install to ./.claude/
+node bin/install.js --claude --global   # Install to ~/.claude/
+node bin/install.js --claude --local    # Install to ./.claude/
 
 # OpenCode (open source, free models)
-npx get-shit-done-cc --opencode --global # Install to ~/.config/opencode/
+node bin/install.js --opencode --global # Install to ~/.config/opencode/
 
 # Gemini CLI
-npx get-shit-done-cc --gemini --global   # Install to ~/.gemini/
+node bin/install.js --gemini --global   # Install to ~/.gemini/
 
 # Codex (skills-first)
-npx get-shit-done-cc --codex --global    # Install to ~/.codex/
-npx get-shit-done-cc --codex --local     # Install to ./.codex/
+node bin/install.js --codex --global    # Install to ~/.codex/
+node bin/install.js --codex --local     # Install to ./.codex/
 
 # Copilot (GitHub Copilot CLI)
-npx get-shit-done-cc --copilot --global  # Install to ~/.github/
-npx get-shit-done-cc --copilot --local   # Install to ./.github/
+node bin/install.js --copilot --global  # Install to ~/.github/
+node bin/install.js --copilot --local   # Install to ./.github/
 
 # Cursor CLI
-npx get-shit-done-cc --cursor --global   # Install to ~/.cursor/
-npx get-shit-done-cc --cursor --local    # Install to ./.cursor/
+node bin/install.js --cursor --global   # Install to ~/.cursor/
+node bin/install.js --cursor --local    # Install to ./.cursor/
 
 # Windsurf
-npx get-shit-done-cc --windsurf --global # Install to ~/.windsurf/
-npx get-shit-done-cc --windsurf --local  # Install to ./.windsurf/
+node bin/install.js --windsurf --global # Install to ~/.windsurf/
+node bin/install.js --windsurf --local  # Install to ./.windsurf/
 
 # Antigravity (Google, skills-first, Gemini-based)
-npx get-shit-done-cc --antigravity --global # Install to ~/.gemini/antigravity/
-npx get-shit-done-cc --antigravity --local  # Install to ./.agent/
+node bin/install.js --antigravity --global # Install to ~/.gemini/antigravity/
+node bin/install.js --antigravity --local  # Install to ./.agent/
 
 # All runtimes
-npx get-shit-done-cc --all --global      # Install to all directories
+node bin/install.js --all --global      # Install to all directories
 ```
 
 Use `--global` (`-g`) or `--local` (`-l`) to skip the location prompt. Use `--claude`, `--opencode`, `--gemini`, `--codex`, `--copilot`, `--cursor`, `--windsurf`, `--antigravity`, or `--all` to skip the runtime prompt.
@@ -1179,11 +1172,7 @@ Manages persistent context threads for cross-session work. Threads are lightweig
 
 #### `/gsd:update`
 
-Checks for updates and installs them with a changelog preview. So you know what changed before it changes.
-
-```
-/gsd:update
-```
+The upstream updater is disabled on the maintained installation. Use the [fork update procedure](#staying-updated).
 
 ---
 
@@ -1271,6 +1260,8 @@ Bundled JS in `hooks/`, installed by the GSD installer:
 | PostToolUse | `gsd-context-monitor.js` | Warns the agent when context usage runs high |
 | PostToolUse | `gsd-cost-tracker.js` | Logs per-tool-call token usage and estimated cost to `~/.claude/metrics/costs.jsonl` |
 | Statusline | `gsd-statusline.js` | Shows model, current task, directory, and context usage |
+
+For Codex, the installer places a CommonJS copy of the update checker at `get-shit-done/hooks/gsd-check-update.cjs` inside the selected Codex directory. It respects disabled hooks. Review new or changed commands in `/hooks` before expecting them to run. See [Codex hooks](https://developers.openai.com/codex/hooks/).
 
 #### MCP Ecosystem Hook (1)
 
@@ -1379,7 +1370,7 @@ All slash commands available across the three plugin systems.
 | `/gsd:thread` | Manage persistent context threads for cross-session work |
 | `/gsd:ui-phase` | Generate UI design contract (UI-SPEC.md) for frontend phases |
 | `/gsd:ui-review` | Retroactive 6-pillar visual audit of implemented frontend code |
-| `/gsd:update` | Update GSD to latest version with changelog display |
+| `/gsd:update` | Upstream updater. Disabled on the maintained installation. |
 | `/gsd:validate-phase` | Retroactively audit and fill Nyquist validation gaps for a completed phase |
 | `/gsd:verify-work` | Validate built features through conversational UAT |
 | `/gsd:workstreams` | Manage parallel workstreams — list, create, switch, status, and more |

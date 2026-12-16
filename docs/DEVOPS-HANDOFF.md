@@ -1,6 +1,6 @@
 # DevOps Handoff — get-shit-done-cc
 
-> Last verified: 2026-10-26 | Version: 1.30.0 | Milestone: v3.1 CONDUCTOR (in progress)
+> Last verified locally: 2026-12-15 | Version: 1.30.0 | Milestone: v3.1 CONDUCTOR (planning)
 
 ---
 
@@ -14,8 +14,8 @@
 | Version | 1.30.0 |
 | Author | Pete Connor |
 | License | MIT |
-| Repository | [github.com/gsd-build/get-shit-done](https://github.com/gsd-build/get-shit-done) |
-| Distribution | npm (`npx get-shit-done-cc@latest`) |
+| Repository | [UsernameTron/Pete-Gets-Shit-Done](https://github.com/UsernameTron/Pete-Gets-Shit-Done) |
+| Distribution | Reviewed local clone of this fork |
 
 ---
 
@@ -26,7 +26,7 @@
 | Runtime | Node.js >= 20.0.0 |
 | Platform | macOS, Windows, Linux |
 | Runtime dependencies | **0** (zero) |
-| Dev dependencies | 2 (`c8` ^11.0.0 for coverage, `esbuild` ^0.28.1 for hook bundling) |
+| Dev dependencies | 2 (`c8` ^11.0.0 for coverage, `esbuild` ^0.28.1. The hook build uses Node directly) |
 | Host tool | Claude Code CLI (installed separately) |
 
 No database, no Docker, no cloud services required. The package installs entirely into the user's Claude Code configuration directory.
@@ -35,23 +35,20 @@ No database, no Docker, no cloud services required. The package installs entirel
 
 ## Installation
 
-```bash
-npx get-shit-done-cc@latest
-```
+For a fresh runtime, run `node bin/install.js` from the fork root. For the maintained Claude installation, use the local update procedure in `tasks/lessons.md`. Preserve existing skills and local exclusions.
 
 The installer (`bin/install.js`, a thin orchestrator over per-concern and per-runtime modules in `bin/lib/`) copies the following into the user's Claude Code config:
 
 | Component | Destination | Contents |
 |-----------|-------------|----------|
-| Commands | `~/.claude/get-shit-done/commands/` | 68 GSD slash commands |
-| Agents | `~/.claude/get-shit-done/agents/` | 17 specialized agent definitions |
-| Hooks | `~/.claude/get-shit-done/hooks/` | 7 execution hooks (bundled JS) |
+| Commands | `~/.claude/commands/gsd/` | 68 GSD slash commands |
+| Agents | `~/.claude/agents/` | 17 specialized agent definitions |
+| Hooks | `~/.claude/hooks/` | 7 execution hooks (bundled JS) |
 | Workflows | `~/.claude/get-shit-done/workflows/` | Orchestration templates |
-| Governance | `~/.claude/get-shit-done/governance/` | CLAUDE.md template, 10 governance hooks |
-| Plugins | Respective plugin directories | 33 skills, 7 subagents, 6 reference docs |
-| Scripts | `~/.claude/get-shit-done/scripts/` | Utility scripts |
+| Governance | `~/.claude/` | CLAUDE.md template, context files and 10 governance hooks |
+| Optional plugins | `~/.claude/plugins/` | 33 skills, 7 subagents |
 
-The installer is idempotent. Running it again overwrites with the latest version.
+The table describes a global Claude install. Codex uses a separate adapter. It stages `get-shit-done/hooks/gsd-check-update.cjs`, registers SessionStart in nested TOML or the existing JSON hook layer, and writes `cache/gsd-update-check.json` in that same Codex directory. Explicit opt-outs survive updates. Review changes in `/hooks` before relying on live startup.
 
 ---
 
@@ -59,9 +56,9 @@ The installer is idempotent. Running it again overwrites with the latest version
 
 | File | Purpose | Location |
 |------|---------|----------|
-| `plugin.json` | Package manifest (commands, agents, hooks, settings) | Package root |
-| `plugins/plugin.json` | Governance plugin manifest | `plugins/` |
-| `governance/templates/global/CLAUDE.md` | Session initialization template | Copied to user's project |
+| `package.json` | CLI entry point, scripts and dependencies | Package root |
+| `plugins/*/.claude-plugin/plugin.json` | Plugin manifests | Per plugin |
+| `governance/templates/global/CLAUDE.md` | Session initialization template | Claude config for global installs or project root for local installs |
 | `.claude/settings.json` | User's Claude Code settings (hooks, permissions) | User config |
 | `.c8rc.json` | Coverage configuration | Package root |
 
@@ -69,14 +66,13 @@ The installer is idempotent. Running it again overwrites with the latest version
 
 | Script | Purpose |
 |--------|---------|
-| `npm test` | Run 3,074 unit tests via `scripts/run-tests.cjs` |
-| `npm run test:e2e` | Run 143 E2E integration tests via `scripts/run-e2e-tests.cjs` |
+| `npm test` | Run 3,084 unit tests via `scripts/run-tests.cjs` |
+| `npm run test:e2e` | Run 133 E2E integration tests via `scripts/run-e2e-tests.cjs` |
 | `npm run test:e2e:smoke` | Run E2E smoke subset (12 tests) |
 | `npm run test:coverage` | Unit tests with text + JSON coverage report |
 | `npm run test:coverage:full` | Unit tests with text + lcov + JSON + JSON-summary coverage report |
 | `npm run coverage:check` | Enforce coverage floors on the last coverage run: 90% overall, 80% per file, 95% `security.cjs`. Runs in CI on the full-suite legs (blocking). |
-| `npm run build:hooks` | Bundle hook source files via esbuild |
-| `npm run prepublishOnly` | Runs `build:hooks` before npm publish |
+| `npm run build:hooks` | Validate, copy and version seven scripts, then inline guard patterns |
 | `node scripts/validate-doc-links.cjs` | Internal Markdown link validator — exits 0 on clean, 1 on broken. Use `--json` for machine-readable output. Use `--exclude <glob>` (multi-value, gitignore-style) to suppress intentional fixtures or template examples. Wired into `.github/workflows/test.yml` as the `docs-integrity` job (blocking gate). |
 | `node scripts/check-doc-drift.cjs` | Doc drift detector. Compares live test counts, coverage, agent/command/skill/hook inventory against numeric claims in the three living docs. Exit 0 = clean, 1 = drift, 2 = runtime/coverage error. Wired into `.github/workflows/test.yml` as a step inside the `test` job (single-leg: ubuntu-latest, Node 22, full suite; blocking gate). |
 
@@ -86,12 +82,12 @@ The installer is idempotent. Running it again overwrites with the latest version
 
 | Metric | Count |
 |--------|-------|
-| Unit tests | 3,074 |
-| E2E tests | 143 |
-| **Total tests** | **3,065** |
-| Unit test files | 82 |
-| E2E test files | 12 |
-| **Total test files** | **94** |
+| Unit tests | 3,084 |
+| E2E tests | 133 (including 12 smoke tests) |
+| **Total tests** | **3,217** |
+| Unit test files | 97 |
+| E2E test files | 11 |
+| **Total test files** | **108** |
 | Test framework | Node.js built-in test runner (`node:test`) |
 | Assertion library | Node.js built-in (`node:assert`) |
 
@@ -116,20 +112,18 @@ npm run test:coverage:full
 
 ### Test Organization
 
-- **Unit tests**: `tests/**/*.test.cjs` — test individual modules (core, security, commands, state, init, hooks, gsd-tools, scripts)
-- **E2E tests**: `tests/e2e/**/*.test.cjs` — test end-to-end flows (installation, command execution, agent spawning, hook lifecycle)
-
-All tests use Node.js built-in test runner with no external test framework. Zero test dependencies beyond the Node.js runtime.
+- The main suite discovers `tests/*.test.cjs` and includes integration tests. The separate end-to-end suite discovers `tests/e2e/*.test.cjs`.
+- Run in an isolated checkout with a temporary home and cleared runtime overrides. Hook tests rewrite tracked files during execution.
 
 ---
 
 ## Code Coverage
 
-Coverage is collected via `c8` with configuration in `.c8rc.json`.
+Coverage is collected via `c8` with configuration in `.c8rc.json`. On Node 22.21.1, the successful main suite run reached 95.78% lines, 86.74% branches and 98.63% functions.
 
 | Module | Line Coverage | Branch Coverage |
 |--------|--------------|-----------------|
-| `core.cjs` | 95.72% | 91.37% |
+| `core.cjs` | 95.72% | 91.19% |
 | `history.cjs` | 96.13% | 90.74% |
 | `model-profiles.cjs` | 100.00% | 100.00% |
 | `security.cjs` | 100.00% | 100.00% |
@@ -153,12 +147,8 @@ Current coverage exceeds all thresholds.
 | Continuous Integration | GitHub Actions (`test.yml` — Node 20+22, Ubuntu + macOS) |
 | Security Scanning | GitHub Actions (`security-scan.yml` — prompt injection, secrets, base64) |
 | Issue Management | GitHub Actions (`auto-label-issues.yml`) |
-| Continuous Deployment | Not configured (manual npm publish) |
-| npm publish | Manual (`npm publish`) |
-| Pre-publish gate | `prepublishOnly` runs `build:hooks` |
-| Test gate | CI enforced (`npm test && npm run test:e2e` before merge) |
-
-Distribution is npm-only via `npx get-shit-done-cc@latest`.
+| Continuous Deployment | None configured |
+| Test gate | Main suite under coverage. Ubuntu checks per-file thresholds. Run E2E separately. |
 
 ---
 
@@ -175,7 +165,7 @@ Configured 2026-04-18 on the GitHub remote. These protections are enforced at th
 | Require branches to be up to date | Enabled |
 | Block force pushes | Enabled |
 
-No code reaches `main` without a PR and all 5 CI jobs passing.
+The configured checks below are the documented baseline. Local test results do not establish remote branch protection.
 
 **Audit tool:** `/gsd:harden-repo` audits branch protection against the standard policy and can apply fixes via `--fix`. Uses read-merge-PUT to avoid partial updates.
 
@@ -206,12 +196,14 @@ No code reaches `main` without a PR and all 5 CI jobs passing.
 
 ### Required Status Checks Summary
 
-All 5 CI jobs must pass before any PR can merge to `main`:
-1. `test (macos-latest, 22, false)` — macOS Node 22 (smoke suite)
+The project lists six required checks for `main`.
+
+1. `test (macos-latest, 22, false)` — macOS Node 22 (main suite, text and JSON coverage)
 2. `test (ubuntu-latest, 20, true)` — Ubuntu Node 20 (full suite)
 3. `test (ubuntu-latest, 22, true)` — Ubuntu Node 22 (full suite)
 4. `governance` — GSD governance checks
 5. `docs-integrity` — Internal Markdown link validation (v2.8 Phase 57)
+6. `security` — Pull request scans from `.github/workflows/security-scan.yml`
 
 The third element of the `test` matrix is the `full_suite` boolean flag (defined in `.github/workflows/test.yml`).
 
@@ -221,7 +213,7 @@ The third element of the `test` matrix is the `full_suite` boolean flag (defined
 
 ### Zero Runtime Dependencies
 
-The package has **zero runtime dependencies**. This eliminates supply chain risk entirely — there are no transitive dependencies to audit, no dependency trees to monitor, and no vulnerability surface from third-party code.
+The package has **zero runtime dependencies**. On 2026-12-15, both the complete and production-only npm audits reported zero vulnerabilities. `test-exclude@8.0.0` uses scoped overrides for `glob@14.0.9` and `minimatch@11.0.13`. They exceed its declared major ranges. Recheck the overrides and coverage file list when updating `c8` or `test-exclude`.
 
 ### Prompt Injection Protection
 
@@ -231,7 +223,7 @@ The package has **zero runtime dependencies**. This eliminates supply chain risk
 
 ### Hook Safety
 
-Six execution hooks are bundled from source via esbuild:
+`scripts/build-hooks.js` prepares seven execution hooks with Node.
 
 | Hook | Purpose |
 |------|---------|
@@ -241,12 +233,13 @@ Six execution hooks are bundled from source via esbuild:
 | `gsd-context-monitor.js` | Context window usage monitoring |
 | `gsd-check-update.js` | Version update checking |
 | `gsd-statusline.js` | Status line display |
+| `gsd-spawn-tracker.js` | Agent launch tracking |
 
-Hooks run as PreToolUse/PostToolUse lifecycle events within Claude Code's sandboxed execution model.
+Hook events vary by host. Check `governance/templates/global/settings-gsd-hooks.json` and the runtime adapter for registration details.
 
 ### File Access
 
-The installer only writes to the user's Claude Code configuration directory (`~/.claude/`). It does not modify system files, install global binaries, or require elevated permissions.
+Global installs use the selected runtime’s configuration directory. Local installs can also write project files. Inspect the target and any existing customizations before installation.
 
 ---
 
@@ -297,8 +290,8 @@ The v2.0 dynamic-routing layer (`classify.cjs`, `dynamicSelect()`, and the `rout
 
 | Dimension | Status |
 |-----------|--------|
-| Package distribution | npm (production) |
-| Installation | One-command CLI (`npx`) |
+| Package distribution | Local fork |
+| Installation | `node bin/install.js` from a reviewed checkout |
 | Test coverage | 95%+ line, 90%+ branch on core |
 | Security coverage | 100% on security module |
 | Documentation | README, User Guide, Architecture, Agent catalog, CLI reference, Configuration reference |
@@ -306,9 +299,7 @@ The v2.0 dynamic-routing layer (`classify.cjs`, `dynamicSelect()`, and the `rout
 | Server component | None — CLI plugin only |
 | Database | None |
 | Cloud services | None |
-| CI/CD | Not configured (manual npm publish) |
-
-This is a **CLI plugin**, not a deployed service. There is no server to monitor, no database to back up, no infrastructure to scale. The deployment surface is: `npm publish` followed by users running `npx get-shit-done-cc@latest`.
+| CI/CD | GitHub Actions tests and scans. No deployment job. |
 
 ---
 
@@ -333,7 +324,7 @@ Added in milestone v2.3 (2026-04-13):
 |------|--------|---------|
 | CLAUDE.md Phase 3 quality gates | Resolved (v2.0) | Updated to reference `gsd-verifier` with scope parameters |
 | Stale agent references | Resolved (v1.9 Phase 28) | All agent files updated to use current names; 17 active agents as of v2.7 |
-| CI/CD pipeline | Deferred | No automated test/publish pipeline; appropriate for current project stage |
+| Codex update check | Resolved locally | Installation, hook execution, cache isolation, reinstall and removal passed in temporary global and project directories. |
 
 For full tech debt tracking, see `.planning/PROJECT.md`.
 
@@ -342,18 +333,9 @@ For full tech debt tracking, see `.planning/PROJECT.md`.
 ## Quick Reference
 
 ```bash
-# Install
-npx get-shit-done-cc@latest
-
-# Run all tests
-npm test && npm run test:e2e
-
-# Run with coverage
-npm run test:coverage:full
-
-# Build hooks before publish
+# From an isolated checkout of this fork
 npm run build:hooks
-
-# Publish
-npm publish
+npm test && npm run test:e2e
+npm run test:coverage && npm run coverage:check
+node scripts/check-doc-drift.cjs
 ```

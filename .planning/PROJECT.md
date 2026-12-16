@@ -2,22 +2,22 @@
 
 ## What This Is
 
-A zero-dependency CommonJS plugin providing meta-prompting, context engineering, and spec-driven development for Claude Code, OpenCode, Gemini, and Codex. Distributed as `get-shit-done-cc` on npm. Built and maintained by TACHES.
+Pete Gets Shit Done is a CommonJS fork maintained in `UsernameTron/Pete-Gets-Shit-Done`. It ships local workflows, agents, governance and installer adapters for eight coding hosts. Use the fork checkout for installation and updates. There are no production npm dependencies.
 
 ## Current State
 
 **Current milestone:** v3.1 CONDUCTOR — multi-harness orchestration (M06, Extension Factory Phase 6; accepted 2026-07-17, plan v2)
 **Previous:** v3.0 Milestone-Close Hardening (shipped 2026-07-16, 2 phases, 7 requirements, tag v3.0)
 **Package:** `get-shit-done-cc` v1.30.0
-**Tests:** 3,072 assertions / 617 suites, all passing
-**Coverage:** 95.71% lines (2026-10-26 run)
+**Tests:** 3,084 main tests in 617 suites and 133 end-to-end tests in 56 suites passed on Node 20 and 22. The registered Codex startup command ran in both local and global fixtures.
+**Coverage:** 95.78% lines, 86.74% branches, 98.63% functions (2026-12-15). The security module reached 100% line coverage.
 **Post-v2.8, pre-v2.9:** the named-workflows suite (W1–W6, then W8–W13 via PR #47) shipped as standalone PRs outside the phase counter
-**Agents:** 17 active, 7 archived, 3 specialist — all tiered and quality-gated
+**Agents:** 17 active, 8 archived, 3 project specialists
 **Remote:** `git@github.com:UsernameTron/Pete-Gets-Shit-Done.git`
 **Config version:** 2 (migration chain: 0 -> 1 -> 2)
 **Milestones shipped:** 20 (v1.0 through v3.0)
 **Branch protection:** 6 required status checks on `main` (3 test matrix legs + governance + docs-integrity + security)
-**Total phases executed:** 59
+**Current milestone progress:** Phase 01 planned, zero executed phases and zero completed plans in v3.1. The v3.0 archive records phases 60 and 61 as complete.
 
 ## Core Value
 
@@ -47,7 +47,7 @@ Phase 6 — CONDUCTOR multi-harness orchestration (M06; accepted 2026-07-17; pla
 
 ### Active
 
-None — v3.0 shipped 2026-07-16; next milestone not scoped.
+v3.1 CONDUCTOR begins with Contracts & Local Lane. Phase 01 is planned in `.planning/milestones/M06-conductor/`. Execution has not started.
 
 ### Validated
 
@@ -392,4 +392,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-07-17 — v3.1 CONDUCTOR (M06) milestone opened, phase-01 v2 PHASE_PLANNED. Prior: v3.0 Milestone-Close Hardening shipped 2026-07-16; 20 milestones shipped to date.*
+*Last updated 2026-12-15. Refreshed test evidence for the existing codebase. The v3.1 milestone remains in planning.*

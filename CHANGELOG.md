@@ -68,6 +68,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Generated `STATUS.md` dashboard artifact** — now gitignored (450549c, #65)
 
 ### Fixed
+- **Codex startup** — Install the versioned update checker, register it with SessionStart and keep the cache in the selected Codex directory. Preserve user settings, hooks, opt-outs and incomplete TOML paths during reinstall and removal.
+- **Coverage toolchain** — Update the locked cross-spawn and semver versions and scope glob and minimatch overrides to test-exclude 8.0.0.
+- **UAT and documentation checks** — `audit-uat` reports a skip when the phases directory is missing. The documentation checker runs test discovery in a temporary home to protect the active installation (40f539f, #92).
 - **Uninstall left dead hook registrations** — `--uninstall` deleted `gsd-cost-tracker.js`, `gsd-config-protection.js`, and `gsd-spawn-tracker.js` but left their `settings.json` entries pointing at missing files; all three are now removed, with a regression assertion across every settings.json runtime
 - **`gsd-dependency-auditor` contradiction** — its rules claimed `disallowedTools: Write, Edit` while it must Write its report; reworded to the real contract (ecosystem audit BLOCK)
 - **brace-expansion 5.0.12** — clears 3 high + 1 moderate advisories on the dev-only `c8` path
