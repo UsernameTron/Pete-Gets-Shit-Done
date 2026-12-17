@@ -54,7 +54,7 @@ Last activity: 2026-07-17 — M06/CONDUCTOR reconciled into planning docs as v3.
 - Post-v2.9 hygiene already done (PRs #56-58): stale `.continue-here.md` pointers removed + gitignored; `HANDOFF.json`/`CHECKPOINT.json` untracked + gitignored; stale remote branches pruned.
 - Tests: 2,916 assertions / 591 suites. Coverage 91.71% lines (2026-07-16, post-PR #62). 13 routable named workflows.
 - Env gotchas: `gh auth switch -u UsernameTron` before any push/PR; verify branch deletion with `git ls-remote` after `gh pr merge --delete-branch`.
-- Branch protection on `main`: 5 required checks (3 test matrix legs + governance + docs-integrity). Doc gates before doc/count changes: `check-doc-drift.cjs` (needs fresh coverage run) + `validate-doc-links.cjs`.
+- Branch protection on `main`: 6 required checks (3 test matrix legs + governance + docs-integrity + security). Doc gates before doc/count changes: `check-doc-drift.cjs` (needs fresh coverage run) + `validate-doc-links.cjs`.
 
 ## Milestone History
 

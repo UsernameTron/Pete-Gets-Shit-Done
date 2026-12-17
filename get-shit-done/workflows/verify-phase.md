@@ -2,7 +2,7 @@
 <purpose>
 Verify phase goal achievement through goal-backward analysis. Check that the codebase delivers what the phase promised, not just that tasks completed.
 
-Executed by a verification subagent spawned from execute-phase.md.
+Not executed at runtime: execute-phase.md spawns the gsd-verifier agent directly, and its instructions live in agents/gsd-verifier.md.
 </purpose>
 
 <core_principle>
