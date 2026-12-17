@@ -93,7 +93,7 @@ All workflow toggles follow the **absent = enabled** pattern. If a key is missin
 |---------|------|---------|-------------|
 | `workflow.research` | boolean | `true` | Domain investigation before planning each phase |
 | `workflow.plan_check` | boolean | `true` | Plan verification loop (up to 3 iterations) |
-| `workflow.verifier` | boolean | `true` | Post-execution verification against phase goals |
+| `workflow.verifier` | boolean | `true` | No effect today: no workflow reads it, so goal verification always runs |
 | `workflow.auto_advance` | boolean | `false` | Auto-chain discuss → plan → execute without stopping |
 | `workflow.nyquist_validation` | boolean | `true` | Test coverage mapping during plan-phase research |
 | `workflow.ui_phase` | boolean | `true` | Generate UI design contracts for frontend phases |
@@ -133,7 +133,7 @@ If `.planning/` is in `.gitignore`, `commit_docs` is automatically `false` regar
 | Setting | Type | Default | Description |
 |---------|------|---------|-------------|
 | `hooks.context_warnings` | boolean | `true` | Show context window usage warnings via context monitor hook |
-| `hooks.workflow_guard` | boolean | `false` | Warn when file edits happen outside GSD workflow context (advises using `/gsd:quick` or `/gsd:fast`) |
+| `hooks.workflow_guard` | boolean | `false` | No effect today: the workflow guard hook no longer exists |
 
 The prompt injection guard hook (`gsd-prompt-guard.js`) is always active and cannot be disabled — it's a security feature, not a workflow toggle.
 
@@ -216,11 +216,13 @@ node gsd-tools.cjs config-set agent_skills.gsd-executor '["skills/my-skill"]'
 | Setting | Type | Default | Description |
 |---------|------|---------|-------------|
 | `parallelization.enabled` | boolean | `true` | Run independent plans simultaneously |
-| `parallelization.plan_level` | boolean | `true` | Parallelize at plan level |
-| `parallelization.task_level` | boolean | `false` | Parallelize tasks within a plan |
-| `parallelization.skip_checkpoints` | boolean | `true` | Skip checkpoints during parallel execution |
-| `parallelization.max_concurrent_agents` | number | `3` | Maximum simultaneous agents |
-| `parallelization.min_plans_for_parallel` | number | `2` | Minimum plans to trigger parallel execution |
+| `parallelization.plan_level` | boolean | `true` | No effect today |
+| `parallelization.task_level` | boolean | `false` | No effect today |
+| `parallelization.skip_checkpoints` | boolean | `true` | No effect today |
+| `parallelization.max_concurrent_agents` | number | `3` | No effect today |
+| `parallelization.min_plans_for_parallel` | number | `2` | No effect today |
+
+> **Only `parallelization.enabled` is read.** No workflow, agent, or CLI module reads the other five keys. Each wave runs one executor per plan.
 
 > **Pre-commit hooks and parallel execution**: When parallelization is enabled, executor agents commit with `--no-verify` to avoid build lock contention (e.g., cargo lock fights in Rust projects). The orchestrator validates hooks once after each wave completes. STATE.md writes are protected by file-level locking to prevent concurrent write corruption. If you need hooks to run per-commit, set `parallelization.enabled: false`.
 
@@ -277,14 +279,16 @@ Control confirmation prompts during workflows.
 
 | Setting | Type | Default | Description |
 |---------|------|---------|-------------|
-| `gates.confirm_project` | boolean | `true` | Confirm project details before finalizing |
-| `gates.confirm_phases` | boolean | `true` | Confirm phase breakdown |
-| `gates.confirm_roadmap` | boolean | `true` | Confirm roadmap before proceeding |
-| `gates.confirm_breakdown` | boolean | `true` | Confirm task breakdown |
-| `gates.confirm_plan` | boolean | `true` | Confirm each plan before execution |
+| `gates.confirm_project` | boolean | `true` | No effect today: nothing reads it |
+| `gates.confirm_phases` | boolean | `true` | No effect today: nothing reads it |
+| `gates.confirm_roadmap` | boolean | `true` | No effect today: nothing reads it |
+| `gates.confirm_breakdown` | boolean | `true` | No effect today: the planner's confirmation follows `mode` instead |
+| `gates.confirm_plan` | boolean | `true` | No effect today: nothing reads it |
 | `gates.execute_next_plan` | boolean | `true` | Confirm before executing next plan |
-| `gates.issues_review` | boolean | `true` | Review issues before creating fix plans |
+| `gates.issues_review` | boolean | `true` | No effect today: the issues review step follows `mode` instead |
 | `gates.confirm_transition` | boolean | `true` | Confirm phase transition |
+
+Only `execute_next_plan` and `confirm_transition` are read.
 
 ---
 
@@ -292,8 +296,8 @@ Control confirmation prompts during workflows.
 
 | Setting | Type | Default | Description |
 |---------|------|---------|-------------|
-| `safety.always_confirm_destructive` | boolean | `true` | Confirm destructive operations (deletes, overwrites) |
-| `safety.always_confirm_external_services` | boolean | `true` | Confirm external service interactions |
+| `safety.always_confirm_destructive` | boolean | `true` | The phase transition workflow applies this as a fixed rule; no workflow checks the configured value |
+| `safety.always_confirm_external_services` | boolean | `true` | No effect today: nothing reads it |
 
 ---
 

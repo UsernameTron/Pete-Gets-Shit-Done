@@ -8,7 +8,7 @@ W9 (`docs/WORKFLOW-DESIGN-RECOMMENDATIONS.md`), autonomy level L2 — verificati
 generation, branch filtering, and the CI fix loop run unattended; exactly two decisions stay
 human: opening the PR (GATE 1) and merging it (GATE 2). *"Automate the reversible; gate the
 irreversible"*: nothing is pushed before GATE 1 resolves, nothing merges before GATE 2 resolves.
-The merge itself is performed here via `gh` — but branch protection on `main` (5 required
+The merge itself is performed here via `gh` — but branch protection on `main` (required
 checks, PR-only) is the independent backstop: GATE 2 approval cannot merge a red PR.
 </purpose>
 
@@ -251,7 +251,7 @@ gh pr merge "$PR_NUMBER" --squash
 ```
 
 The merge is gated here, but branch protection on `main` is the independent backstop — `gh`
-cannot complete this merge unless the 5 required status checks pass, regardless of what this
+cannot complete this merge unless the required status checks pass, regardless of what this
 workflow believes. If the merge is rejected by protection → `handle_step_failure` with the
 `gh` error verbatim.
 

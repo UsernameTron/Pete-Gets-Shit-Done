@@ -506,7 +506,7 @@
 - REQ-POSTVER-01: System MUST check against phase goals, not just task completion
 - REQ-POSTVER-02: System MUST produce VERIFICATION.md with pass/fail analysis
 - REQ-POSTVER-03: System MUST log issues for `/gsd:verify-work` to address
-- REQ-POSTVER-04: System MUST be disableable via `workflow.verifier: false`
+- REQ-POSTVER-04: System MUST be disableable via `workflow.verifier: false` (not met today: no workflow reads the key)
 
 ---
 
@@ -785,7 +785,7 @@
 | `model_profile` | enum | `balanced` | `quality`, `balanced`, `budget`, or `inherit` |
 | `workflow.research` | boolean | `true` | Domain research before planning |
 | `workflow.plan_check` | boolean | `true` | Plan verification loop |
-| `workflow.verifier` | boolean | `true` | Post-execution verification |
+| `workflow.verifier` | boolean | `true` | No effect today: no workflow reads it |
 | `workflow.auto_advance` | boolean | `false` | Auto-chain discuss→plan→execute |
 | `workflow.nyquist_validation` | boolean | `true` | Nyquist test coverage mapping |
 | `workflow.ui_phase` | boolean | `true` | UI design contract generation |
@@ -1092,10 +1092,10 @@ When verification returns `human_needed`, items are persisted as a trackable HUM
 - Shell argument validation — sanitizes user text before shell interpolation
 
 **2. Prompt Injection Guard Hook** (`gsd-prompt-guard.js`)
-PreToolUse hook that scans Write/Edit calls targeting `.planning/` for injection patterns. Advisory-only — logs detection for awareness without blocking legitimate operations.
+PreToolUse hook that scans Write/Edit calls targeting `.planning/` for injection patterns. Blocks the call on a match (exit 2).
 
-**3. Workflow Guard Hook** (`gsd-workflow-guard.js`)
-PreToolUse hook that detects when Claude attempts file edits outside a GSD workflow context. Advises using `/gsd:quick` or `/gsd:fast` instead of direct edits. Configurable via `hooks.workflow_guard` (default: false).
+**3. Config Protection Hook** (`gsd-config-protection.js`)
+PreToolUse hook that blocks Write/Edit calls to 32 linter and formatter config files (exit 2), steering the agent back to fixing the source.
 
 **4. CI-Ready Injection Scanner** (`prompt-injection-scan.test.cjs`)
 Test suite that scans all agent, workflow, and command files for embedded injection vectors.
@@ -1103,7 +1103,7 @@ Test suite that scans all agent, workflow, and command files for embedded inject
 **Requirements:**
 - REQ-SEC-01: All user-supplied file paths MUST be validated against the project directory
 - REQ-SEC-02: Prompt injection patterns MUST be detected before text enters planning artifacts
-- REQ-SEC-03: Security hooks MUST be advisory-only (never block legitimate operations)
+- REQ-SEC-03: Security hooks MUST block matching writes and MUST allow the write if the hook itself errors
 - REQ-SEC-04: JSON parsing of user input MUST catch malformed data gracefully
 - REQ-SEC-05: macOS `/var` → `/private/var` symlink resolution MUST be handled in path validation
 

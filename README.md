@@ -58,9 +58,9 @@ GSD is two layers in one install:
 |-------|-------------|------------|
 | Execution Engine | discuss → plan → execute → verify → ship | 68 commands, 17 agents, 7 hooks, wave-based parallel execution |
 | Governance Framework | Session management, safety guardrails, project standards, extension generation | CLAUDE.md template, 10 hooks, permission rules, 2 plugin engines (33 skills, 7 subagents), 8 reference docs |
-| Intelligence Layer (v2.0) | Dynamic model routing, task classification, execution history, adaptive workflows | model-profiles.cjs, history.cjs — all opt-in, off by default |
+| Model profiles | Per-agent model selection, set by you through `model_profile` and `model_overrides` | model-profiles.cjs |
 
-The execution engine handles *how* your code gets built. The governance framework handles *what rules it follows* while building it. The intelligence layer makes the engine *smarter over time* — routing tasks to the right model tier and adapting workflow gates based on complexity and history.
+The execution engine handles *how* your code gets built. The governance framework handles *what rules it follows* while building it. Model profiles control *which model* each agent uses. Task classification and dynamic routing were removed in v2.9.
 
 The full inventory:
 
@@ -1248,7 +1248,7 @@ Installed via `governance/templates/global/settings-hooks.json`:
 | Event | Hook | What It Does |
 |-------|------|-------------|
 | SessionStart | Project state scanner | Scans for git, CLAUDE.md, README, gitignore, tests, agents, tasks, handoff, code, and empty project status |
-| PreToolUse (Bash) | Branch protection | Blocks `git commit` and `git merge` directly to `main` or `master` |
+| PreToolUse (Bash) | Branch protection | Blocks `git commit` directly to `main` or `master` |
 | PreToolUse (Bash) | Private file staging blocker | Blocks `git add` on `state/`, `context/`, `.DS_Store`, `.env` files |
 | PreToolUse (Bash) | Required docs check | Blocks commits unless `CLAUDE.md`, `README.md`, and `docs/DEVOPS-HANDOFF.md` exist |
 | PreToolUse (Bash) | Secrets scanner | Detects API keys, tokens, and credentials in staged files |
@@ -1282,15 +1282,15 @@ Installed via `plugins/claude-mcp-ecosystem/workspace-ops/hooks/hooks.json`:
 
 ### Phase Gate Enforcement
 
-The governance layer enforces sequential gates on every feature:
+The governance layer defines sequential gates for every feature. Hooks and CI block; the other gates are workflow instructions you can override:
 
 | Gate | Rule | Enforced By |
 |------|------|-------------|
 | Phase 0 → 1 | No planning until bootstrap complete (CLAUDE.md scored, hooks installed, GSD initialized) | Session init check |
 | Phase 1 → 2 | No code until plan approved | `/gsd:plan-phase` plan check (gsd-verifier) |
-| Phase 2 → 3 | No ship until verification passes | `/gsd:verify-work` |
+| Phase 2 → 3 | Ship warns and asks for confirmation if goal verification is missing or has gaps | `/gsd:ship` preflight, which reads `VERIFICATION.md` (not the `/gsd:verify-work` results) |
 | Phase 3 → 4 | No merge without passing quality gates | Required docs check + CI required status checks |
-| Phase 4 → 5 | No session close without `/wrap` | Uncommitted files blocker |
+| Phase 4 → 5 | No stopping with uncommitted files; `/wrap` is recommended but not checked | Uncommitted files blocker (Stop hook) |
 
 ### CLAUDE.md Template
 
