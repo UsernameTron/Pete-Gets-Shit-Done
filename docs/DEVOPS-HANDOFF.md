@@ -1,6 +1,6 @@
 # DevOps Handoff — get-shit-done-cc
 
-> Last verified locally: 2026-12-15 | Version: 1.30.0 | Milestone: v3.1 CONDUCTOR (planning)
+> Last verified locally: 2026-12-17 | Version: 1.30.0 | Milestone: v3.1 CONDUCTOR (planning)
 
 ---
 
@@ -66,7 +66,7 @@ The table describes a global Claude install. Codex uses a separate adapter. It s
 
 | Script | Purpose |
 |--------|---------|
-| `npm test` | Run 3,090 unit tests via `scripts/run-tests.cjs` |
+| `npm test` | Run 3,095 unit tests via `scripts/run-tests.cjs` |
 | `npm run test:e2e` | Run 133 E2E integration tests via `scripts/run-e2e-tests.cjs` |
 | `npm run test:e2e:smoke` | Run E2E smoke subset (12 tests) |
 | `npm run test:coverage` | Unit tests with text + JSON coverage report |
@@ -82,9 +82,9 @@ The table describes a global Claude install. Codex uses a separate adapter. It s
 
 | Metric | Count |
 |--------|-------|
-| Unit tests | 3,090 |
+| Unit tests | 3,095 |
 | E2E tests | 133 (including 12 smoke tests) |
-| **Total tests** | **3,223** |
+| **Total tests** | **3,228** |
 | Unit test files | 97 |
 | E2E test files | 11 |
 | **Total test files** | **108** |
@@ -119,7 +119,7 @@ npm run test:coverage:full
 
 ## Code Coverage
 
-Coverage is collected via `c8` with configuration in `.c8rc.json`. On Node 22.21.1, the successful main suite run reached 95.80% lines, 86.88% branches and 98.63% functions.
+Coverage is collected via `c8` with configuration in `.c8rc.json`. On Node 22.21.1, the successful main suite run reached 95.82% lines, 87.01% branches and 98.63% functions.
 
 | Module | Line Coverage | Branch Coverage |
 |--------|--------------|-----------------|

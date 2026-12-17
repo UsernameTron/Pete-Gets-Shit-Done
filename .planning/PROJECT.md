@@ -9,8 +9,8 @@ Pete Gets Shit Done is a CommonJS fork maintained in `UsernameTron/Pete-Gets-Shi
 **Current milestone:** v3.1 CONDUCTOR — multi-harness orchestration (M06, Extension Factory Phase 6; accepted 2026-07-17, plan v2)
 **Previous:** v3.0 Milestone-Close Hardening (shipped 2026-07-16, 2 phases, 7 requirements, tag v3.0)
 **Package:** `get-shit-done-cc` v1.30.0
-**Tests:** 3,090 main tests in 618 suites and 133 end-to-end tests in 56 suites passed on Node 20 and 22. The registered Codex startup command ran in both local and global fixtures.
-**Coverage:** 95.80% lines, 86.88% branches, 98.63% functions (2026-12-15). The security module reached 100% line coverage.
+**Tests:** 3,095 main tests in 618 suites and 133 end-to-end tests in 56 suites passed on Node 20 and 22. The registered Codex startup command ran in both local and global fixtures.
+**Coverage:** 95.82% lines, 87.01% branches, 98.63% functions (2026-12-17). The security module reached 100% line coverage.
 **Post-v2.8, pre-v2.9:** the named-workflows suite (W1–W6, then W8–W13 via PR #47) shipped as standalone PRs outside the phase counter
 **Agents:** 17 active, 8 archived, 3 project specialists
 **Remote:** `git@github.com:UsernameTron/Pete-Gets-Shit-Done.git`
@@ -392,4 +392,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated 2026-12-15. Refreshed test evidence for the existing codebase. The v3.1 milestone remains in planning.*
+*Last updated 2026-12-17. Refreshed test evidence for the existing codebase. The v3.1 milestone remains in planning.*
