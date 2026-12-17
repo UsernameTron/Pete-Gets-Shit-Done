@@ -69,8 +69,8 @@ The installer is idempotent. Running it again overwrites with the latest version
 
 | Script | Purpose |
 |--------|---------|
-| `npm test` | Run 3,081 unit tests via `scripts/run-tests.cjs` |
-| `npm run test:e2e` | Run 143 E2E integration tests via `scripts/run-e2e-tests.cjs` |
+| `npm test` | Run 3,085 unit tests via `scripts/run-tests.cjs` |
+| `npm run test:e2e` | Run 133 E2E integration tests via `scripts/run-e2e-tests.cjs` |
 | `npm run test:e2e:smoke` | Run E2E smoke subset (12 tests) |
 | `npm run test:coverage` | Unit tests with text + JSON coverage report |
 | `npm run test:coverage:full` | Unit tests with text + lcov + JSON + JSON-summary coverage report |
@@ -86,9 +86,9 @@ The installer is idempotent. Running it again overwrites with the latest version
 
 | Metric | Count |
 |--------|-------|
-| Unit tests | 3,081 |
+| Unit tests | 3,085 |
 | E2E tests | 133 |
-| **Total tests** | **3,214** |
+| **Total tests** | **3,218** |
 | Unit test files | 99 |
 | E2E test files | 11 |
 | **Total test files** | **110** |

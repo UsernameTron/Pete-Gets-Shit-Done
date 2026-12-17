@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { cyan, dim, green, reset, yellow } = require('./colors');
@@ -25,10 +26,22 @@ function validateGsdPrefixAgents(targetAgentsDir, sourceAgentsDir) {
   }
 }
 
+// Record of the template hooks already installed, kept beside settings.json.
+// It lets a reinstall tell a hook the user edited or deleted from one that
+// was never installed, so it re-adds neither.
+const HOOK_RECORD = 'gsd-governance-hooks.json';
+
+function hookKey(event, entry) {
+  const commands = (entry.hooks || []).map(h => h.command || '').join('\n');
+  return crypto.createHash('sha256').update(`${event}\n${commands}`).digest('hex');
+}
+
 /**
  * Merge governance hooks/permissions JSON into existing settings.json.
  * Additive only — never overwrites existing hooks or permissions.
  * Idempotent: running twice produces the same result (write-once contract).
+ * A template hook is installed once: if the user later edits or deletes it,
+ * a reinstall leaves it that way.
  */
 function mergeGovernanceJson(settingsPath, governanceJsonPath, label) {
   if (!fs.existsSync(governanceJsonPath)) return false;
@@ -37,28 +50,47 @@ function mergeGovernanceJson(settingsPath, governanceJsonPath, label) {
   const settings = readSettings(settingsPath);
   let changed = false;
 
+  const recordPath = path.join(path.dirname(settingsPath), HOOK_RECORD);
+  const hasRecord = fs.existsSync(recordPath);
+  const installed = new Set(hasRecord ? JSON.parse(fs.readFileSync(recordPath, 'utf8')).installed || [] : []);
+  // Is any template hook still in settings exactly as installed? If none is
+  // (settings reset or replaced), the record is stale and this is a fresh
+  // install: every template hook is added again.
+  const stockHookPresent = Object.entries(governance.hooks || {}).some(([event, entries]) =>
+    entries.some(entry => (entry.hooks || []).some(h => h.command && isHookRegistered(settings, event, h.command)))
+  );
+  if (!stockHookPresent) installed.clear();
+  // ponytail: an install from before this record existed is recognised by a
+  // stock hook still in settings; it is then treated as having every current
+  // template hook, so one new in this template is not added. Each skipped hook
+  // gets a warning that its protection is not active.
+  const isUnrecordedInstall = !hasRecord && stockHookPresent;
+
   // Merge hooks — add new event arrays, append to existing
   if (governance.hooks) {
     if (!settings.hooks) settings.hooks = {};
     for (const [event, entries] of Object.entries(governance.hooks)) {
-      if (!settings.hooks[event]) {
-        settings.hooks[event] = entries;
-        changed = true;
-      } else {
-        // Write-once registration: skip if exact command already exists
-        for (const entry of entries) {
-          const commands = (entry.hooks || []).map(h => h.command || '').filter(Boolean);
-          const isDuplicate = commands.length > 0 && commands.every(cmd =>
-            isHookRegistered(settings, event, cmd)
-          );
-          if (isDuplicate) {
-            const hookName = commands[0] ? path.basename(commands[0].replace(/"/g, '')) : 'unknown';
-            console.log(`  ${yellow}⚠${reset}  Hook already registered for ${event}: ${hookName} — skipping (write-once)`);
-          } else {
-            settings.hooks[event].push(entry);
-            changed = true;
-          }
+      if (!settings.hooks[event]) settings.hooks[event] = [];
+      // Write-once registration: skip if exact command already exists
+      for (const entry of entries) {
+        const key = hookKey(event, entry);
+        const commands = (entry.hooks || []).map(h => h.command || '').filter(Boolean);
+        const isDuplicate = commands.length > 0 && commands.every(cmd =>
+          isHookRegistered(settings, event, cmd)
+        );
+        if (isDuplicate) {
+          const hookName = commands[0] ? path.basename(commands[0].replace(/"/g, '')) : 'unknown';
+          console.log(`  ${yellow}⚠${reset}  Hook already registered for ${event}: ${hookName} — skipping (write-once)`);
+        } else if (installed.has(key) || isUnrecordedInstall) {
+          const summary = (entry.hooks || []).map(h => h.command || h.prompt || '').join(' ').replace(/\s+/g, ' ').slice(0, 70);
+          console.log(`  ${yellow}⚠${reset}  ${event} governance hook not active: edited or removed in settings.json, so it was not re-added.`);
+          console.log(`     ${dim}${summary}...${reset}`);
+          console.log(`     ${dim}To restore it, copy it from ${governanceJsonPath}${reset}`);
+        } else {
+          settings.hooks[event].push(entry);
+          changed = true;
         }
+        installed.add(key);
       }
     }
   }
@@ -85,6 +117,9 @@ function mergeGovernanceJson(settingsPath, governanceJsonPath, label) {
 
   if (changed) {
     writeSettings(settingsPath, validateHookFields(settings));
+  }
+  if (governance.hooks) {
+    fs.writeFileSync(recordPath, JSON.stringify({ installed: [...installed].sort() }, null, 2) + '\n');
   }
   return changed;
 }
@@ -290,6 +325,8 @@ function uninstallGovernance(targetDir) {
   // guarded (CLAUDE.md by content signature, context by known filenames) so
   // checking both is safe and also cleans up legacy (pre-fix) installs.
   const memoryBases = [targetDir, path.dirname(targetDir)];
+
+  fs.rmSync(path.join(targetDir, HOOK_RECORD), { force: true });
 
   // Remove governance CLAUDE.md if it looks like ours
   for (const base of memoryBases) {

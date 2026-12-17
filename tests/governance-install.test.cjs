@@ -125,6 +125,78 @@ describe('mergeGovernanceJson', () => {
     assert.strictEqual(gitCount, 1, 'Should not duplicate existing permission');
   });
 
+  test('reinstall leaves an edited or removed template hook as the user has it', () => {
+    const settingsPath = path.join(tmpDir, 'settings.json');
+    const govPath = path.join(tmpDir, 'gov-hooks.json');
+    writeJson(settingsPath, {});
+    writeJson(govPath, {
+      hooks: { PreToolUse: [
+        { matcher: 'Bash', hooks: [{ type: 'command', command: 'echo docs-gate' }] },
+        { matcher: 'Bash', hooks: [{ type: 'command', command: 'echo secrets-gate' }] },
+        { matcher: 'Bash', hooks: [{ type: 'command', command: 'echo push-gate' }] },
+      ] },
+    });
+    mergeGovernanceJson(settingsPath, govPath, 'test');
+
+    // User edits one hook, deletes another, keeps the third as installed
+    writeJson(settingsPath, { hooks: { PreToolUse: [
+      { matcher: 'Bash', hooks: [{ type: 'command', command: 'echo docs-gate --my-version' }] },
+      { matcher: 'Bash', hooks: [{ type: 'command', command: 'echo push-gate' }] },
+    ] } });
+    const before = readJson(settingsPath);
+
+    assert.strictEqual(mergeGovernanceJson(settingsPath, govPath, 'test'), false);
+    assert.deepStrictEqual(readJson(settingsPath), before);
+  });
+
+  test('reinstall still adds a hook that is new in the template', () => {
+    const settingsPath = path.join(tmpDir, 'settings.json');
+    const govPath = path.join(tmpDir, 'gov-hooks.json');
+    const first = { matcher: 'Bash', hooks: [{ type: 'command', command: 'echo first' }] };
+    const added = { matcher: 'Bash', hooks: [{ type: 'command', command: 'echo added-later' }] };
+    writeJson(settingsPath, {});
+    writeJson(govPath, { hooks: { PreToolUse: [first] } });
+    mergeGovernanceJson(settingsPath, govPath, 'test');
+
+    writeJson(govPath, { hooks: { PreToolUse: [first, added] } });
+    assert.strictEqual(mergeGovernanceJson(settingsPath, govPath, 'test'), true);
+    assert.deepStrictEqual(readJson(settingsPath).hooks.PreToolUse, [first, added]);
+  });
+
+  test('install made before the hook record existed: edited hooks are not re-added', () => {
+    const settingsPath = path.join(tmpDir, 'settings.json');
+    const govPath = path.join(tmpDir, 'gov-hooks.json');
+    const stock = { matcher: 'Bash', hooks: [{ type: 'command', command: 'echo stock' }] };
+    writeJson(govPath, { hooks: { PreToolUse: [
+      stock,
+      { matcher: 'Bash', hooks: [{ type: 'command', command: 'echo docs-gate' }] },
+    ] } });
+    // Older install: one stock hook kept, the other edited, and no record file
+    const userSettings = { hooks: { PreToolUse: [
+      stock,
+      { matcher: 'Bash', hooks: [{ type: 'command', command: 'echo docs-gate --my-version' }] },
+    ] } };
+    writeJson(settingsPath, userSettings);
+
+    assert.strictEqual(mergeGovernanceJson(settingsPath, govPath, 'test'), false);
+    assert.deepStrictEqual(readJson(settingsPath), userSettings);
+    // and the record now exists, so later runs follow the normal rule
+    assert.strictEqual(readJson(path.join(tmpDir, 'gsd-governance-hooks.json')).installed.length, 2);
+  });
+
+  test('a stale record does not block reinstall when settings were reset', () => {
+    const settingsPath = path.join(tmpDir, 'settings.json');
+    const govPath = path.join(tmpDir, 'gov-hooks.json');
+    const gate = { matcher: 'Bash', hooks: [{ type: 'command', command: 'echo docs-gate' }] };
+    writeJson(settingsPath, {});
+    writeJson(govPath, { hooks: { PreToolUse: [gate] } });
+    mergeGovernanceJson(settingsPath, govPath, 'test');
+
+    writeJson(settingsPath, {}); // settings.json replaced; the record is still there
+    assert.strictEqual(mergeGovernanceJson(settingsPath, govPath, 'test'), true);
+    assert.deepStrictEqual(readJson(settingsPath).hooks.PreToolUse, [gate]);
+  });
+
   test('returns false when governance file does not exist', () => {
     const settingsPath = path.join(tmpDir, 'settings.json');
     writeJson(settingsPath, {});
