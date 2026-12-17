@@ -525,7 +525,7 @@ Run prior phases' test suites to catch cross-phase regressions BEFORE verificati
 **Step 1: Discover prior phases' test files**
 ```bash
 # Find all VERIFICATION.md files from prior phases in current milestone
-PRIOR_VERIFICATIONS=$(find .planning/phases/ -name "*-VERIFICATION.md" ! -path "*${PHASE_NUMBER}*" 2>/dev/null)
+PRIOR_VERIFICATIONS=$(find .planning/phases -name "*-VERIFICATION.md" ! -path "${PHASE_DIR}/*" 2>/dev/null)
 ```
 
 **Step 2: Extract test file lists from prior verifications**
@@ -535,19 +535,28 @@ For each VERIFICATION.md found, look for test file references:
 - The "Test Suite" or "Automated Checks" section
 - File patterns from `key-files.created` in corresponding SUMMARY.md files that match `*.test.*` or `*.spec.*`
 
-Collect all unique test file paths into `REGRESSION_FILES`.
+Collect all unique test file paths into a `REGRESSION_FILES` array, for example `REGRESSION_FILES=(tests/a.test.js tests/b.test.js)`. Set it in the same shell call as Step 3.
 
 **Step 3: Run regression tests (if any found)**
 
 ```bash
 # Detect test runner and run prior phase tests
 if [ -f "package.json" ]; then
-  # Node.js — use project's test runner
-  npx jest ${REGRESSION_FILES} --passWithNoTests --no-coverage -q 2>&1 || npx vitest run ${REGRESSION_FILES} 2>&1
+  # Node.js: use the project's own test runner
+  if grep -qE '"vitest"[[:space:]]*:' package.json; then
+    npx vitest run "${REGRESSION_FILES[@]}" 2>&1
+  elif grep -qE '"jest"[[:space:]]*:' package.json; then
+    npx jest "${REGRESSION_FILES[@]}" --passWithNoTests --no-coverage 2>&1
+  elif grep -qE '"test"[[:space:]]*:' package.json && ! grep -q 'no test specified' package.json; then
+    # Any other runner: the test script covers the whole suite, prior phases included
+    CI=true npm test 2>&1
+  else
+    node --test "${REGRESSION_FILES[@]}" 2>&1
+  fi
 elif [ -f "Cargo.toml" ]; then
   cargo test 2>&1
 elif [ -f "requirements.txt" ] || [ -f "pyproject.toml" ]; then
-  python -m pytest ${REGRESSION_FILES} -q --tb=short 2>&1
+  python -m pytest "${REGRESSION_FILES[@]}" -q --tb=short 2>&1
 fi
 ```
 

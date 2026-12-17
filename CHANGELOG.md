@@ -69,6 +69,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Generated `STATUS.md` dashboard artifact** — now gitignored (450549c, #65)
 
 ### Fixed
+- **Regression gate in `execute-phase`**: now runs the project's own test runner, including Node's built-in one, instead of always trying Jest and then Vitest. It also no longer skips prior phases whose path happens to contain the current phase number
+- **`/gsd:pause-work` phase detection**: works with the standard macOS `grep`, and matches numbered plan files such as `05-01-PLAN.md`
 - **Uninstall left dead hook registrations** — `--uninstall` deleted `gsd-cost-tracker.js`, `gsd-config-protection.js`, and `gsd-spawn-tracker.js` but left their `settings.json` entries pointing at missing files; all three are now removed, with a regression assertion across every settings.json runtime
 - **`gsd-dependency-auditor` contradiction** — its rules claimed `disallowedTools: Write, Edit` while it must Write its report; reworded to the real contract (ecosystem audit BLOCK)
 - **brace-expansion 5.0.12** — clears 3 high + 1 moderate advisories on the dev-only `c8` path
