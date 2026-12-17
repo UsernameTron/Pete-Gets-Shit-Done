@@ -72,7 +72,6 @@ function cmdStateLoad(cwd, raw) {
       `parallelization=${c.parallelization}`,
       `research=${c.research}`,
       `plan_checker=${c.plan_checker}`,
-      `verifier=${c.verifier}`,
       `config_exists=${configExists}`,
       `roadmap_exists=${roadmapExists}`,
       `state_exists=${stateExists}`,

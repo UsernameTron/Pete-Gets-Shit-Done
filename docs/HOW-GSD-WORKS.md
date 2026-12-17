@@ -183,7 +183,7 @@ Waves are how GSD runs independent plans at the same time without letting depend
 5. **Checks sit between waves.** After each wave the orchestrator runs the spot checks listed in the table above. Before wave 2 and later it runs `gsd-tools.cjs verify key-links` to confirm that earlier waves produced what the next wave depends on.
 6. **Partial runs are possible.** `--wave N` runs a single wave and stops if a lower wave is incomplete. `--interactive` runs plans one at a time in the main session and asks the user before each plan. Runtimes without a subagent tool fall back to sequential inline execution.
 
-`parallelization.enabled` is the only parallelization setting that is read. The other keys in the config template (`max_concurrent_agents`, `min_plans_for_parallel`, `plan_level`, `task_level`, `skip_checkpoints`) appear in [templates/config.json](../get-shit-done/templates/config.json) and [CONFIGURATION.md](CONFIGURATION.md#parallelization-settings), but no workflow, agent or tool module reads them, and CONFIGURATION.md marks them as having no effect. The number of executors in a wave equals the number of plans in that wave.
+`parallelization.enabled` is the only parallelization setting. The number of executors in a wave equals the number of plans in that wave.
 
 ### How state survives between sessions
 
@@ -300,16 +300,12 @@ Sources for the cost items: [RETROSPECTIVE.md](../.planning/RETROSPECTIVE.md), [
 
 ## Parts that have no effect today
 
-These exist in the config template, the code or the workflow folder, but nothing acts on them as of 2026-12-17.
+These exist in the code or the workflow folder, but nothing acts on them as of 2026-12-17.
 
-- **Goal check toggle.** The init command exposes `workflow.verifier`, but no workflow checks it. The goal check always runs.
-- **Parallelization sub-keys.** Only `parallelization.enabled` is read. The other five keys are listed in [Wave-based parallel execution](#wave-based-parallel-execution).
-- **Gate and safety keys.** In the `gates` group, only `execute_next_plan` and `confirm_transition` are read. `safety.always_confirm_external_services` is read by nothing, and no workflow checks the configured value of `safety.always_confirm_destructive`.
-- **Workflow guard.** `hooks.workflow_guard` is still a config key, but the hook it controlled no longer exists.
+- **Destructive-action setting.** No workflow checks the configured value of `safety.always_confirm_destructive`; the phase transition workflow applies it as a fixed rule.
 - **Execution history.** The `recordExecution` function in [history.cjs](../get-shit-done/bin/lib/history.cjs) has no caller, so nothing writes `.planning/history/executions.jsonl`.
 - **An unused workflow file.** No command or runtime workflow uses [verify-phase.md](../get-shit-done/workflows/verify-phase.md). `execute-phase.md` spawns the `gsd-verifier` agent directly.
 
-Each key's status is marked in [CONFIGURATION.md](CONFIGURATION.md).
 
 ## Related documents
 

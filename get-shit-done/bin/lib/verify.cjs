@@ -601,7 +601,6 @@ const HEALTH_CONFIG_DEFAULTS = {
   workflow: {
     research: true,
     plan_check: true,
-    verifier: true,
     nyquist_validation: true,
   },
   parallelization: true,

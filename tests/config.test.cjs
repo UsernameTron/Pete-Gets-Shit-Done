@@ -55,7 +55,7 @@ describe('config-ensure-section command', () => {
     assert.ok(config.workflow && typeof config.workflow === 'object', 'workflow should be an object');
     assert.strictEqual(typeof config.workflow.research, 'boolean');
     assert.strictEqual(typeof config.workflow.plan_check, 'boolean');
-    assert.strictEqual(typeof config.workflow.verifier, 'boolean');
+    assert.strictEqual(config.workflow.verifier, undefined, 'removed key workflow.verifier is not written');
     assert.strictEqual(typeof config.workflow.nyquist_validation, 'boolean');
     // These hardcoded defaults are always present (may be overridden by user defaults)
     assert.ok('model_profile' in config, 'model_profile should exist');
@@ -125,7 +125,7 @@ describe('config-ensure-section command', () => {
     const config = readConfig(tmpDir);
     assert.strictEqual(config.workflow.research, false, 'research should be overridden');
     assert.strictEqual(typeof config.workflow.plan_check, 'boolean', 'plan_check should be a boolean');
-    assert.strictEqual(typeof config.workflow.verifier, 'boolean', 'verifier should be a boolean');
+    assert.strictEqual(config.workflow.verifier, undefined, 'removed key workflow.verifier is not written');
   });
 });
 

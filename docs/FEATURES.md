@@ -506,7 +506,6 @@
 - REQ-POSTVER-01: System MUST check against phase goals, not just task completion
 - REQ-POSTVER-02: System MUST produce VERIFICATION.md with pass/fail analysis
 - REQ-POSTVER-03: System MUST log issues for `/gsd:verify-work` to address
-- REQ-POSTVER-04: System MUST be disableable via `workflow.verifier: false` (not met today: no workflow reads the key)
 
 ---
 
@@ -785,7 +784,6 @@
 | `model_profile` | enum | `balanced` | `quality`, `balanced`, `budget`, or `inherit` |
 | `workflow.research` | boolean | `true` | Domain research before planning |
 | `workflow.plan_check` | boolean | `true` | Plan verification loop |
-| `workflow.verifier` | boolean | `true` | No effect today: no workflow reads it |
 | `workflow.auto_advance` | boolean | `false` | Auto-chain discuss→plan→execute |
 | `workflow.nyquist_validation` | boolean | `true` | Nyquist test coverage mapping |
 | `workflow.ui_phase` | boolean | `true` | UI design contract generation |
