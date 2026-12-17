@@ -281,6 +281,151 @@ describe('confidence marker scanner', () => {
     ]);
   });
 
+  test('finds comments in nested template substitutions and ignores template text', t => {
+    const { count, findings } = scan(t, {
+      'nested.mts': [
+        'const output = `outer',
+        '// TODO: literal outer text',
+        '${(() => {',
+        '  const parts = { text: "}", pattern: /[}`]/ };',
+        '  if (false) throw /[}}]/;',
+        '  if (true) /[}}]/.test("}");',
+        '  // TODO: outer substitution',
+        '  const inner = `inner',
+        '// FIXME: literal nested text',
+        '${ /* XXX: inner substitution */ parts.text }',
+        '${`leaf',
+        '// TODO: literal leaf text',
+        '${parts.pattern.test(/* FIXME: leaf substitution */ "}")}',
+        '`}',
+        '`;',
+        '  /* XXX: after nested template */ return inner; // TODO: same line',
+        '})()}',
+        '\\${ // XXX: escaped interpolation }',
+        '\\` // FIXME: escaped backtick',
+        '`; // FIXME: after outer template',
+      ].join('\r\n'),
+    });
+    assert.strictEqual(count, 5);
+    assert.deepStrictEqual(findings, [
+      { path: 'nested.mts', line: 7, marker: 'TODO' },
+      { path: 'nested.mts', line: 10, marker: 'XXX' },
+      { path: 'nested.mts', line: 13, marker: 'FIXME' },
+      { path: 'nested.mts', line: 16, marker: 'XXX' },
+      { path: 'nested.mts', line: 20, marker: 'FIXME' },
+    ]);
+  });
+
+  test('skips queued shell heredocs until each exact delimiter', t => {
+    const { count, findings } = scan(t, {
+      'heredocs.sh': [
+        '# TODO: before redirects',
+        'cat<<RAW 3<<"TWO WORDS" \\',
+        "  4<<E'O'F 5<<\\LAST # FIXME: on the declaration",
+        '# TODO: unquoted heredoc data',
+        'RAW ',
+        '# XXX: still in the first body',
+        'RAW',
+        '"unterminated quote in heredoc data',
+        '# FIXME: quoted heredoc data',
+        'TWO WORDS',
+        '# TODO: mixed delimiter data',
+        'EOF',
+        '# FIXME: escaped delimiter data',
+        'LAST',
+        "cat <<-'TABS'",
+        '\t# TODO: tab-indented data',
+        '  TABS',
+        '# XXX: spaces did not close the body',
+        '\tTABS',
+        '# TODO: after all bodies',
+        "cat <<$'ANSI' 3<<$'ESC\\tAPE' # FIXME: ANSI-C delimiters",
+        '# TODO: ANSI-C quoted heredoc data',
+        'ANSI',
+        'ESC\\tAPE',
+        '# XXX: escape sequence is not the delimiter',
+        'ESC\tAPE',
+        '# TODO: after the escaped delimiter',
+      ].join('\r\n'),
+    });
+    assert.strictEqual(count, 5);
+    assert.deepStrictEqual(findings, [
+      { path: 'heredocs.sh', line: 1, marker: 'TODO' },
+      { path: 'heredocs.sh', line: 3, marker: 'FIXME' },
+      { path: 'heredocs.sh', line: 20, marker: 'TODO' },
+      { path: 'heredocs.sh', line: 21, marker: 'FIXME' },
+      { path: 'heredocs.sh', line: 27, marker: 'TODO' },
+    ]);
+  });
+
+  test('uses logical lines for continued shell heredoc operators, words and terminators', t => {
+    const { count, findings } = scan(t, {
+      'continued.sh': [
+        'cat <<\\',
+        '  SPLIT # TODO: after split operator',
+        '# XXX: unquoted heredoc data',
+        'SPL\\',
+        'IT',
+        '# FIXME: after joined terminator',
+        'cat <<MID\\',
+        'WORD # TODO: after split word',
+        '# FIXME: unquoted heredoc data',
+        'MIDWORD',
+        '# XXX: after second body',
+      ].join('\n'),
+    });
+    assert.strictEqual(count, 4);
+    assert.deepStrictEqual(findings, [
+      { path: 'continued.sh', line: 2, marker: 'TODO' },
+      { path: 'continued.sh', line: 6, marker: 'FIXME' },
+      { path: 'continued.sh', line: 8, marker: 'TODO' },
+      { path: 'continued.sh', line: 11, marker: 'XXX' },
+    ]);
+  });
+
+  test('finds comments and skips heredoc data inside quoted shell substitutions', t => {
+    const { count, findings } = scan(t, {
+      'substitution.sh': [
+        'cat <<OUT "$( # TODO: within substitution',
+        "  cat <<'DATA' # FIXME: on declaration",
+        '# XXX: heredoc data',
+        'DATA',
+        ') # FIXME: quoted tail" # XXX: after substitution',
+        '# TODO: outer heredoc data',
+        'OUT',
+        '# TODO: after both heredocs',
+      ].join('\n'),
+    });
+    assert.strictEqual(count, 4);
+    assert.deepStrictEqual(findings, [
+      { path: 'substitution.sh', line: 1, marker: 'TODO' },
+      { path: 'substitution.sh', line: 2, marker: 'FIXME' },
+      { path: 'substitution.sh', line: 5, marker: 'XXX' },
+      { path: 'substitution.sh', line: 8, marker: 'TODO' },
+    ]);
+  });
+
+  test('keeps scanning shell comments after text that resembles a heredoc redirect', t => {
+    const { count, findings } = scan(t, {
+      'redirect-lookalikes': [
+        '#!/bin/bash',
+        "printf '%s\\n' '<<QUOTED' # TODO: quoted operator",
+        '# FIXME: comment containing <<COMMENT',
+        "cat <<< '# XXX: here-string data' # TODO: after here-string",
+        'value=$((1 << 2)) # FIXME: after bit shift',
+        '# XXX: still scanning comments',
+      ].join('\n'),
+    });
+    assert.strictEqual(count, 5);
+    assert.deepStrictEqual(findings, [
+      { path: 'redirect-lookalikes', line: 2, marker: 'TODO' },
+      { path: 'redirect-lookalikes', line: 3, marker: 'FIXME' },
+      { path: 'redirect-lookalikes', line: 4, marker: 'TODO' },
+      { path: 'redirect-lookalikes', line: 5, marker: 'FIXME' },
+      { path: 'redirect-lookalikes', line: 6, marker: 'XXX' },
+    ]);
+  });
+
   test('a Git discovery failure cannot appear as a clean scan', t => {
     const cwd = createTempDir();
     t.after(() => cleanup(cwd));
