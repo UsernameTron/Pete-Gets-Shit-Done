@@ -80,12 +80,8 @@ A detailed reference for workflows, troubleshooting, and configuration. For quic
 ```
   /gsd:plan-phase N
          │
-         ├── Phase Researcher (x4 parallel)
-         │     ├── Stack researcher
-         │     ├── Features researcher
-         │     ├── Architecture researcher
-         │     └── Pitfalls researcher
-         │           │
+         ├── Phase Researcher (one gsd-research-orchestrator)
+         │            │
          │     ┌──────▼──────┐
          │     │ RESEARCH.md │
          │     └──────┬──────┘
@@ -340,8 +336,8 @@ All user-supplied file paths (`--text-file`, `--prd`) are validated to resolve w
 The `security.cjs` module scans for known injection patterns (role overrides, instruction bypasses, system tag injections) in user-supplied text before it enters planning artifacts.
 
 **Runtime Hooks:**
-- `gsd-prompt-guard.js` — Scans Write/Edit calls to `.planning/` for injection patterns (always active, advisory-only)
-- `gsd-workflow-guard.js` — Warns on file edits outside GSD workflow context (opt-in via `hooks.workflow_guard`)
+- `gsd-prompt-guard.js`: scans Write/Edit calls to `.planning/` for injection patterns and blocks matches (always active)
+- `gsd-config-protection.js`: blocks Write/Edit calls to 32 linter and formatter config files (always active)
 
 **CI Scanner:**
 `prompt-injection-scan.test.cjs` scans all agent, workflow, and command files for embedded injection vectors. Run as part of the test suite.
@@ -366,7 +362,8 @@ The `security.cjs` module scans for known injection patterns (role overrides, in
                └── Check codebase against phase goals
                      │
                      ├── PASS -> VERIFICATION.md (success)
-                     └── FAIL -> Issues logged for /gsd:verify-work
+                     └── FAIL -> /gsd:plan-phase N --gaps, then
+                             /gsd:execute-phase N --gaps-only
 ```
 
 ### Brownfield Workflow (Existing Codebase)
@@ -413,7 +410,7 @@ The `security.cjs` module scans for known injection patterns (role overrides, in
 |---------|---------|-------------|
 | `/gsd:progress` | Show status and next steps | Anytime -- "where am I?" |
 | `/gsd:resume-work` | Restore full context from last session | Starting a new session |
-| `/gsd:pause-work` | Save structured handoff (HANDOFF.json + continue-here.md) | Stopping mid-phase |
+| `/gsd:pause-work` | Save structured handoff (HANDOFF.json + .continue-here.md) | Stopping mid-phase |
 | `/gsd:session-report` | Generate session summary with work and outcomes | End of session, stakeholder sharing |
 | `/gsd:help` | Show all commands | Quick reference |
 | `/gsd:update` | Update GSD with changelog preview | Check for new versions |
@@ -526,7 +523,7 @@ GSD stores project settings in `.planning/config.json`. Configure during `/gsd:n
 |---------|---------|---------|------------------|
 | `workflow.research` | `true`, `false` | `true` | Domain investigation before planning |
 | `workflow.plan_check` | `true`, `false` | `true` | Plan verification loop (up to 3 iterations) |
-| `workflow.verifier` | `true`, `false` | `true` | Post-execution verification against phase goals |
+| `workflow.verifier` | `true`, `false` | `true` | No effect today: no workflow reads it, so goal verification always runs |
 | `workflow.nyquist_validation` | `true`, `false` | `true` | Validation architecture research during plan-phase; 8th plan-check dimension |
 | `workflow.ui_phase` | `true`, `false` | `true` | Generate UI design contracts for frontend phases |
 | `workflow.ui_safety_gate` | `true`, `false` | `true` | plan-phase prompts to run /gsd:ui-phase for frontend phases |
@@ -539,7 +536,7 @@ GSD stores project settings in `.planning/config.json`. Configure during `/gsd:n
 | Setting | Options | Default | What it Controls |
 |---------|---------|---------|------------------|
 | `hooks.context_warnings` | `true`, `false` | `true` | Context window usage warnings |
-| `hooks.workflow_guard` | `true`, `false` | `false` | Warn on file edits outside GSD workflow context |
+| `hooks.workflow_guard` | `true`, `false` | `false` | No effect today: the workflow guard hook no longer exists |
 
 Disable workflow toggles to speed up phases in familiar domains or when conserving tokens.
 
@@ -797,7 +794,9 @@ If the installer crashes with `EPERM: operation not permitted, scandir` on Windo
 
 ## Execution History
 
-GSD tracks execution outcomes in `.planning/history/executions.jsonl`. Each record captures phase, plan, agent, model used, duration, outcome (pass/fail/partial), and error codes.
+> **Not recorded today:** no workflow, agent, or command writes to this file, so the commands below show data only if something else creates it.
+
+The history module reads execution outcomes from `.planning/history/executions.jsonl`. Its record format captures phase, plan, agent, model used, duration, outcome (pass/fail/partial), and error codes.
 
 CLI commands:
 
@@ -848,7 +847,7 @@ For reference, here is what GSD creates in your project:
     pending/              # Captured ideas awaiting work
     done/                 # Completed todos
   history/
-    executions.jsonl      # Execution history (JSONL, auto-rotates at 1000 records)
+    executions.jsonl      # Execution history (nothing writes this today)
   debug/                  # Active debug sessions
     resolved/             # Archived debug sessions
   codebase/               # Brownfield codebase mapping (from /gsd:map-codebase)
@@ -856,9 +855,9 @@ For reference, here is what GSD creates in your project:
     XX-phase-name/
       XX-YY-PLAN.md       # Atomic execution plans
       XX-YY-SUMMARY.md    # Execution outcomes and decisions
-      CONTEXT.md          # Your implementation preferences
-      RESEARCH.md         # Ecosystem research findings
-      VERIFICATION.md     # Post-execution verification results
+      XX-CONTEXT.md       # Your implementation preferences
+      XX-RESEARCH.md      # Ecosystem research findings
+      XX-VERIFICATION.md  # Post-execution verification results
       XX-UI-SPEC.md       # UI design contract (from /gsd:ui-phase)
       XX-UI-REVIEW.md     # Visual audit scores (from /gsd:ui-review)
   ui-reviews/             # Screenshots from /gsd:ui-review (gitignored)
