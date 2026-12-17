@@ -15,7 +15,7 @@ Key capabilities:
 - **17 built-in agents** (gsd-verifier, gsd-planner, gsd-executor, gsd-debugger, gsd-codebase-mapper, gsd-validator-hub, and others) handling quality, planning, and execution roles
 - **33 Claude Code skills** covering command implementations, utilities, and governance workflows
 - **Wave-based parallel execution** — independent tasks run concurrently in waves; dependent tasks respect ordering automatically
-- **5-phase delivery lifecycle**: discuss → plan → execute → verify → ship, with explicit phase gates that cannot be skipped
+- **5-phase delivery lifecycle**: discuss → plan → execute → verify → ship, with explicit phase gates; hooks and CI block, and the workflow gates can be overridden by the user
 
 GSD is consumed as a Claude Code plugin. It is not a standalone application — it operates entirely inside Claude Code sessions.
 
