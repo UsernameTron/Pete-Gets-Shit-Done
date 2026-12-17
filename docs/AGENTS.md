@@ -50,7 +50,7 @@ GSD uses a multi-agent architecture where thin orchestrators (workflow files) sp
 |----------|-------|
 | **Spawned by** | `/gsd:ui-phase` |
 | **Parallelism** | Single instance |
-| **Tools** | Read, Write, Bash, Grep, Glob, WebSearch, WebFetch, mcp (context7) |
+| **Tools** | Read, Write, Bash, Grep, Glob, WebSearch, WebFetch, mcp (context7, firecrawl, exa) |
 | **Model (balanced)** | Sonnet |
 | **Color** | `#E879F9` (fuchsia) |
 | **Produces** | `{phase}-UI-SPEC.md` |
@@ -137,7 +137,7 @@ GSD uses a multi-agent architecture where thin orchestrators (workflow files) sp
 |----------|-------|
 | **Spawned by** | `/gsd:new-project` (after 4 researchers complete) |
 | **Parallelism** | Single instance (sequential after researchers) |
-| **Tools** | Read, Write, Bash |
+| **Tools** | Read, Write, Edit, Bash, Glob, Grep |
 | **Model (balanced)** | Sonnet |
 | **Color** | Purple |
 | **Produces** | `.planning/research/SUMMARY.md` |
@@ -152,7 +152,7 @@ GSD uses a multi-agent architecture where thin orchestrators (workflow files) sp
 |----------|-------|
 | **Spawned by** | `/gsd:plan-phase`, `/gsd:quick` |
 | **Parallelism** | Single instance |
-| **Tools** | Read, Write, Bash, Glob, Grep, WebFetch, mcp (context7) |
+| **Tools** | Read, Write, Edit, Bash, Glob, Grep, WebFetch, mcp (context7) |
 | **Model (balanced)** | Opus |
 | **Color** | Green |
 | **Produces** | `{phase}-{N}-PLAN.md` files |
@@ -174,7 +174,7 @@ GSD uses a multi-agent architecture where thin orchestrators (workflow files) sp
 |----------|-------|
 | **Spawned by** | `/gsd:new-project` |
 | **Parallelism** | Single instance |
-| **Tools** | Read, Write, Bash, Glob, Grep |
+| **Tools** | Read, Write, Edit, Bash, Glob, Grep |
 | **Model (balanced)** | Sonnet |
 | **Color** | Purple |
 | **Produces** | `ROADMAP.md` |
@@ -246,7 +246,7 @@ GSD uses a multi-agent architecture where thin orchestrators (workflow files) sp
 | **Spawned by** | `/gsd:execute-phase`, `/gsd:plan-phase`, `/gsd:audit-milestone`, `/gsd:validate-phase` |
 | **Scope** | `general` (default), `plan`, `integration`, `nyquist` |
 | **Parallelism** | Single instance |
-| **Tools** | Read, Write, Bash, Grep, Glob |
+| **Tools** | Read, Write, Edit, Bash, Glob, Grep |
 | **Model (balanced)** | Sonnet |
 | **Color** | Green |
 | **Produces** | `{phase}-VERIFICATION.md`, PASS/FAIL verdicts, test files (nyquist scope) |
@@ -273,7 +273,7 @@ GSD uses a multi-agent architecture where thin orchestrators (workflow files) sp
 |----------|-------|
 | **Spawned by** | `/gsd:ui-review` |
 | **Parallelism** | Single instance |
-| **Tools** | Read, Write, Bash, Grep, Glob |
+| **Tools** | Read, Write, Edit, Bash, Glob, Grep |
 | **Model (balanced)** | Sonnet |
 | **Color** | `#F472B6` (pink) |
 | **Produces** | `{phase}-UI-REVIEW.md` with scores |
@@ -357,7 +357,7 @@ GSD uses a multi-agent architecture where thin orchestrators (workflow files) sp
 |----------|-------|
 | **Spawned by** | `/gsd:map-codebase` |
 | **Parallelism** | 4 instances (tech, architecture, quality, concerns) |
-| **Tools** | Read, Bash, Grep, Glob, Write |
+| **Tools** | Read, Write, Edit, Bash, Glob, Grep |
 | **Model (balanced)** | Haiku |
 | **Color** | Cyan |
 | **Produces** | `.planning/codebase/*.md` (7 documents) |
@@ -402,7 +402,7 @@ GSD uses a multi-agent architecture where thin orchestrators (workflow files) sp
 |----------|-------|
 | **Spawned by** | `/gsd:profile-user` |
 | **Parallelism** | Single instance |
-| **Tools** | Read |
+| **Tools** | Read, Glob, Grep, Bash |
 | **Model (balanced)** | Sonnet |
 | **Color** | Magenta |
 | **Produces** | `USER-PROFILE.md`, `/gsd:dev-preferences`, `CLAUDE.md` profile section |
@@ -425,22 +425,22 @@ Communication style, decision patterns, debugging approach, UX preferences, vend
 | ui-researcher | ✓ | ✓ | | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | assumptions-analyzer | ✓ | | | ✓ | ✓ | ✓ | | | |
 | advisor-researcher | ✓ | | | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| research-synthesizer | ✓ | ✓ | | ✓ | | | | | |
-| planner | ✓ | ✓ | | ✓ | ✓ | ✓ | | ✓ | ✓ |
-| roadmapper | ✓ | ✓ | | ✓ | ✓ | ✓ | | | |
+| research-synthesizer | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | | |
+| planner | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | ✓ |
+| roadmapper | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | | |
 | executor | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | | |
 | ui-checker | ✓ | | | ✓ | ✓ | ✓ | | | |
 | verifier | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | | |
-| ui-auditor | ✓ | ✓ | | ✓ | ✓ | ✓ | | | |
+| ui-auditor | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | | |
 | dependency-auditor | ✓ | ✓ | | ✓ | ✓ | ✓ | ✓ | ✓ | |
 | ecosystem-auditor | ✓ | ✓ | | ✓ | ✓ | ✓ | | | |
 | validator-hub | ✓ | | | ✓ | ✓ | ✓ | | | |
-| codebase-mapper | ✓ | ✓ | | ✓ | ✓ | ✓ | | | |
+| codebase-mapper | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | | |
 | debugger | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | |
-| user-profiler | ✓ | | | | | | | | |
+| user-profiler | ✓ | | | ✓ | ✓ | ✓ | | | |
 
 **Principle of Least Privilege:**
 - Checkers and validators (ui-checker, validator-hub) are read-only (no Write/Edit): they evaluate, never modify
 - Researchers have web access — they need current ecosystem information
 - Executors have Edit — they modify code but not web access
-- Mappers have Write — they write analysis documents but not Edit (no code changes)
+- Mappers have Write and Edit: they write analysis documents, and their instructions (not their tool list) keep them from changing code
