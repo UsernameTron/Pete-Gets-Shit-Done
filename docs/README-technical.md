@@ -776,7 +776,7 @@ These spawn additional agents during planning/execution. They improve quality bu
 |---------|---------|--------------|
 | `workflow.research` | `true` | Researches domain before planning each phase |
 | `workflow.plan_check` | `true` | Verifies plans achieve phase goals before execution |
-| `workflow.verifier` | `true` | Confirms must-haves were delivered after execution |
+| `workflow.verifier` | `true` | No effect today: no workflow reads it, so goal verification always runs |
 | `workflow.auto_advance` | `false` | Auto-chain discuss → plan → execute without stopping |
 | `workflow.research_before_questions` | `false` | Run research before discussion questions instead of after |
 | `workflow.discuss_mode` | `'discuss'` | Discussion mode: `discuss` (interview), `assumptions` (codebase-first) |
