@@ -114,7 +114,7 @@ User-facing entry points. Each file contains YAML frontmatter (name, description
 - **Copilot:** Slash commands (`/gsd:command-name`)
 - **Antigravity:** Skills
 
-**Total commands:** 44
+**Total commands:** 68
 
 ### Workflows (`get-shit-done/workflows/*.md`)
 
@@ -125,7 +125,7 @@ Orchestration logic that commands reference. Contains the step-by-step process i
 - State update patterns
 - Error handling and recovery
 
-**Total workflows:** 46
+**Total workflows:** 76
 
 ### Agents (`agents/*.md`)
 
@@ -135,7 +135,7 @@ Specialized agent definitions with frontmatter specifying:
 - `tools` — Allowed tool access (Read, Write, Edit, Bash, Grep, Glob, WebSearch, etc.)
 - `color` — Terminal output color for visual distinction
 
-**Total agents:** 16
+**Total agents:** 17
 
 ### References (`get-shit-done/references/*.md`)
 
@@ -170,12 +170,14 @@ Runtime hooks that integrate with the host AI agent:
 | `gsd-statusline.js` | `statusLine` | Displays model, task, directory, and context usage bar |
 | `gsd-context-monitor.js` | `PostToolUse` / `AfterTool` | Injects agent-facing context warnings at 35%/25% remaining |
 | `gsd-check-update.js` | `SessionStart` | Background check for new GSD versions |
-| `gsd-prompt-guard.js` | `PreToolUse` | Scans `.planning/` writes for prompt injection patterns (advisory) |
-| `gsd-workflow-guard.js` | `PreToolUse` | Detects file edits outside GSD workflow context (advisory, opt-in via `hooks.workflow_guard`) |
+| `gsd-prompt-guard.js` | `PreToolUse` | Scans `.planning/` writes for prompt injection patterns and blocks matches (exit 2) |
+| `gsd-config-protection.js` | `PreToolUse` | Blocks edits to 32 linter/formatter config files (exit 2) |
+| `gsd-spawn-tracker.js` | `PreToolUse` | Logs each subagent spawn to `~/.claude/metrics/spawns.jsonl` (never blocks) |
+| `gsd-cost-tracker.js` | `PostToolUse` | Logs token usage and estimated cost to `~/.claude/metrics/costs.jsonl` (never blocks) |
 
 ### CLI Tools
 
-Located at `get-shit-done/bin/`. Node.js CLI utility (`gsd-tools.cjs`) with 17 domain modules:
+Located at `get-shit-done/bin/`. Node.js CLI utility (`gsd-tools.cjs`) with 23 domain modules in `bin/lib/`. The main ones:
 
 | Module | Responsibility |
 |--------|---------------|
@@ -224,7 +226,7 @@ Orchestrator (workflow .md)
 
 | Category | Agents | Parallelism |
 |----------|--------|-------------|
-| **Researchers** | gsd-research-orchestrator (scope: phase/project), gsd-ui-researcher, gsd-advisor-researcher | 4 parallel (stack, features, architecture, pitfalls); advisor spawns during discuss-phase |
+| **Researchers** | gsd-research-orchestrator (scope: phase/project), gsd-ui-researcher, gsd-advisor-researcher | 4 parallel in new-project (stack, features, architecture, pitfalls), 1 in plan-phase; discuss-phase advisor mode spawns `general-purpose` tasks that read the gsd-advisor-researcher definition |
 | **Synthesizers** | gsd-research-synthesizer | Sequential (after researchers complete) |
 | **Planners** | gsd-planner, gsd-roadmapper | Sequential |
 | **Checkers** | gsd-ui-checker | Sequential (verification loop, max 3 iterations) |
@@ -250,8 +252,9 @@ Wave Analysis:
 Each executor gets:
 - Fresh 200K context window
 - The specific PLAN.md to execute
-- Project context (PROJECT.md, STATE.md)
-- Phase context (CONTEXT.md, RESEARCH.md if available)
+- Project context (PROJECT.md, STATE.md, config.json, `./CLAUDE.md`, project skills)
+
+CONTEXT.md and RESEARCH.md are not on the executor's read list. The planner carries their decisions into PLAN.md, and the executor honors CONTEXT.md when the plan references it.
 
 #### Parallel Commit Safety
 
@@ -330,7 +333,7 @@ PROJECT.md ───────────────────────
 REQUIREMENTS.md ───────────────────────────────────────► Planner, Verifier, Auditor
 ROADMAP.md ────────────────────────────────────────────► Orchestrators
 STATE.md ──────────────────────────────────────────────► All agents (decisions, blockers)
-CONTEXT.md (per phase) ────────────────────────────────► Researcher, Planner, Executor
+CONTEXT.md (per phase) ────────────────────────────────► Researcher, Planner, Plan Checker (Executor only if the plan references it)
 RESEARCH.md (per phase) ───────────────────────────────► Planner, Plan Checker
 PLAN.md (per plan) ────────────────────────────────────► Executor, Plan Checker
 SUMMARY.md (per plan) ─────────────────────────────────► Verifier, State tracking
@@ -345,18 +348,22 @@ UI-SPEC.md (per phase) ───────────────────
 
 ```
 ~/.claude/                          # Claude Code (global install)
-├── commands/gsd/*.md               # 37 slash commands
+├── commands/gsd/*.md               # 68 slash commands
 ├── get-shit-done/
 │   ├── bin/gsd-tools.cjs           # CLI utility
-│   ├── bin/lib/*.cjs               # 15 domain modules
-│   ├── workflows/*.md              # 42 workflow definitions
-│   ├── references/*.md             # 13 shared reference docs
+│   ├── bin/lib/*.cjs               # 23 domain modules
+│   ├── workflows/*.md              # 76 workflow definitions
+│   ├── references/*.md             # 19 shared reference docs
 │   └── templates/                  # Planning artifact templates
-├── agents/*.md                     # 15 agent definitions
+├── agents/*.md                     # 17 agent definitions
 ├── hooks/
 │   ├── gsd-statusline.js           # Statusline hook
 │   ├── gsd-context-monitor.js      # Context warning hook
-│   └── gsd-check-update.js         # Update check hook
+│   ├── gsd-check-update.js         # Update check hook
+│   ├── gsd-prompt-guard.js         # Prompt injection blocker
+│   ├── gsd-config-protection.js    # Linter/formatter config blocker
+│   ├── gsd-cost-tracker.js         # Cost log
+│   └── gsd-spawn-tracker.js        # Subagent spawn log
 ├── settings.json                   # Hook registrations
 └── VERSION                         # Installed version number
 ```
@@ -402,11 +409,12 @@ Equivalent paths for other runtimes:
 │       ├── XX-VALIDATION.md    # Nyquist test coverage mapping
 │       ├── XX-UI-SPEC.md       # UI design contract (from ui-phase)
 │       ├── XX-UI-REVIEW.md     # Visual audit scores (from ui-review)
-│       └── XX-UAT.md           # User acceptance test results
+│       ├── XX-UAT.md           # User acceptance test results
+│       └── .continue-here.md   # Context handoff (from pause-work)
 ├── quick/                  # Quick task tracking
 │   └── YYMMDD-xxx-slug/
-│       ├── PLAN.md
-│       └── SUMMARY.md
+│       ├── YYMMDD-xxx-PLAN.md
+│       └── YYMMDD-xxx-SUMMARY.md
 ├── todos/
 │   ├── pending/            # Captured ideas
 │   └── done/               # Completed todos
@@ -417,7 +425,7 @@ Equivalent paths for other runtimes:
 │   ├── resolved/           # Archived sessions
 │   └── knowledge-base.md   # Persistent debug learnings
 ├── ui-reviews/             # Screenshots from /gsd:ui-review (gitignored)
-└── continue-here.md        # Context handoff (from pause-work)
+└── HANDOFF.json            # Structured session handoff (from pause-work)
 ```
 
 ---
@@ -494,14 +502,12 @@ Debounce: 5 tool uses between repeated warnings. Severity escalation (WARNING→
 **Prompt Guard** (`gsd-prompt-guard.js`):
 - Triggers on Write/Edit to `.planning/` files
 - Scans content for prompt injection patterns (role override, instruction bypass, system tag injection)
-- Advisory-only — logs detection, does not block
+- Blocks on a match: returns `permissionDecision: "deny"` and exits 2. Allows the write if the hook itself errors
 - Patterns are inlined (subset of `security.cjs`) for hook independence
 
-**Workflow Guard** (`gsd-workflow-guard.js`):
-- Triggers on Write/Edit to non-`.planning/` files
-- Detects edits outside GSD workflow context (no active `/gsd:` command or Task subagent)
-- Advises using `/gsd:quick` or `/gsd:fast` for state-tracked changes
-- Opt-in via `hooks.workflow_guard: true` (default: false)
+**Config Protection** (`gsd-config-protection.js`):
+- Triggers on Write/Edit to 32 linter and formatter config file names
+- Blocks the call (exit 2) and tells the agent to fix the source instead
 
 ---
 
@@ -591,7 +597,7 @@ The governance layer and GSD execution engine are complementary systems:
 | Execution | `/gsd:execute-phase` (wave parallelization) | — |
 | Verification | `/gsd:verify-work` | — |
 | Session management | `/gsd:pause-work`, `/gsd:resume-work` | `/prime`, `/wrap`, `/revise-claude-md` |
-| Safety hooks | `gsd-context-monitor.js`, `gsd-prompt-guard.js` | Branch protection, secrets scanning, docs checking, private file protection |
+| Safety hooks | `gsd-context-monitor.js`, `gsd-prompt-guard.js`, `gsd-config-protection.js` | Branch protection, secrets scanning, docs checking, private file protection |
 | Agent management | GSD agents (researcher, planner, executor, verifier) | MCP ecosystem agents (architect, scaffolder, validator, auditor) |
 | Project standards | `.planning/` artifacts | CLAUDE.md template, coverage standards, documentation standards |
 | Plugin ecosystem | — | `claude-mcp-ecosystem`, `claude-code-factory` |
