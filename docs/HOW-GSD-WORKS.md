@@ -6,8 +6,8 @@ GSD (Get Shit Done) is a plugin for Claude Code that runs a software change thro
 
 - **Audience.** A technical leader or an agent who has never used GSD.
 - **Scope.** What happens behind the commands. This is not a command list. For that, see [COMMANDS.md](COMMANDS.md).
-- **Verification date.** Checked against this repository at commit `40f539f` on 2026-12-17. Every count was taken from disk on that date.
-- **Sources.** Each behavior claim names the file it comes from, usually in a "Source" line at the end of the subsection. When an older document disagrees with a workflow file or with code, this document follows the workflow file or the code. The differences that matter are listed in [Known differences from other documents](#known-differences-from-other-documents).
+- **Verification date.** First checked against this repository at commit `40f539f` on 2026-12-17. Counts and the list of settings with no effect were rechecked later the same day, after the doc corrections and the registration of three commands.
+- **Sources.** Each behavior claim names the file it comes from, usually in a "Source" line at the end of the subsection. When an older document disagrees with a workflow file or with code, this document follows the workflow file or the code. Parts of GSD that are documented or configurable but do nothing are listed in [Parts that have no effect today](#parts-that-have-no-effect-today).
 - **Paths.** Paths are relative to the repository root. An installed copy lives under `~/.claude/`, which is why workflow files call `$HOME/.claude/get-shit-done/bin/gsd-tools.cjs`.
 - **File name placeholders.** `NN` is the zero-padded phase number and `PP` is the plan number inside the phase, as in `03-02-PLAN.md`.
 
@@ -32,7 +32,7 @@ GSD is not:
 
 | Part | Location | Count on disk | What it does |
 |------|----------|---------------|--------------|
-| Slash commands | `commands/gsd/` | 68 files | Entry points. Each file holds frontmatter (name, arguments, allowed tools) and a pointer to one workflow file. |
+| Slash commands | `commands/gsd/` | 71 files | Entry points. Each file holds frontmatter (name, arguments, allowed tools) and a pointer to one workflow file. |
 | Workflows | `get-shit-done/workflows/` | 76 files | The process logic, written as steps the orchestrating model follows. 14 of them are named chains (`workflow:*`) that combine several commands. |
 | Agents | `agents/` | 17 `gsd-*` files | Subagent definitions for research, planning, execution, verification, debugging and auditing. Each one starts with a fresh context window. |
 | Command-line tool | `get-shit-done/bin/gsd-tools.cjs` and `get-shit-done/bin/lib/` | 1 router, 23 modules | Deterministic operations: parse plan frontmatter, group plans into waves, update `STATE.md` and `ROADMAP.md`, commit planning files. |
@@ -183,14 +183,14 @@ Waves are how GSD runs independent plans at the same time without letting depend
 5. **Checks sit between waves.** After each wave the orchestrator runs the spot checks listed in the table above. Before wave 2 and later it runs `gsd-tools.cjs verify key-links` to confirm that earlier waves produced what the next wave depends on.
 6. **Partial runs are possible.** `--wave N` runs a single wave and stops if a lower wave is incomplete. `--interactive` runs plans one at a time in the main session and asks the user before each plan. Runtimes without a subagent tool fall back to sequential inline execution.
 
-`parallelization.enabled` is the only parallelization setting that is read. The other keys in the config template (`max_concurrent_agents`, `min_plans_for_parallel`, `plan_level`, `task_level`, `skip_checkpoints`) appear in [templates/config.json](../get-shit-done/templates/config.json) and [CONFIGURATION.md](CONFIGURATION.md#parallelization-settings), but no workflow, agent or tool module reads them. The number of executors in a wave equals the number of plans in that wave.
+`parallelization.enabled` is the only parallelization setting that is read. The other keys in the config template (`max_concurrent_agents`, `min_plans_for_parallel`, `plan_level`, `task_level`, `skip_checkpoints`) appear in [templates/config.json](../get-shit-done/templates/config.json) and [CONFIGURATION.md](CONFIGURATION.md#parallelization-settings), but no workflow, agent or tool module reads them, and CONFIGURATION.md marks them as having no effect. The number of executors in a wave equals the number of plans in that wave.
 
 ### How state survives between sessions
 
 - **State is files, and the files are committed.** `gsd-tools.cjs commit` commits planning files after each phase step. It skips the commit when `planning.commit_docs` is false ([commands.cjs](../get-shit-done/bin/lib/commands.cjs)).
 - **`STATE.md` is the current position.** It is updated when a phase begins, when a session is recorded and when a phase completes. Writes are guarded by a lock file so parallel agents do not overwrite each other ([state.cjs](../get-shit-done/bin/lib/state.cjs)).
 - **Rerunning a command resumes it.** `/gsd:execute-phase` skips every plan that already has a summary, so a second run continues from the first incomplete plan. The acceptance test file records each result as it is given ([execute-phase.md](../get-shit-done/workflows/execute-phase.md), [verify-work.md](../get-shit-done/workflows/verify-work.md)).
-- **Explicit handoff.** `/gsd:pause-work` writes `.planning/HANDOFF.json` and a `.continue-here.md` file in the phase directory. `/gsd:resume-work` reads `.planning/CHECKPOINT.json` if present, then the handoff file, then any continue-here files ([pause-work.md](../get-shit-done/workflows/pause-work.md), [resume-project.md](../get-shit-done/workflows/resume-project.md)).
+- **Explicit handoff.** `/gsd:checkpoint` writes `.planning/CHECKPOINT.json`, a snapshot of git state, phase position and plan progress. `/gsd:pause-work` writes `.planning/HANDOFF.json` and a `.continue-here.md` file in the phase directory. `/gsd:resume-work` reads `.planning/CHECKPOINT.json` if present, then the handoff file, then any continue-here files ([checkpoint.md](../get-shit-done/workflows/checkpoint.md), [pause-work.md](../get-shit-done/workflows/pause-work.md), [resume-project.md](../get-shit-done/workflows/resume-project.md)).
 - **Clearing context is expected.** Because every phase reads its inputs from files, the workflows recommend clearing the session between phases. `/gsd:progress` and `/gsd:next` read the state files and route to the next step.
 - **A warning before context runs out.** The context monitor hook adds a warning to the conversation at 35 percent and at 25 percent of the window remaining ([gsd-context-monitor.js](../hooks/gsd-context-monitor.js), [context-monitor.md](context-monitor.md)).
 
@@ -215,7 +215,7 @@ Three points follow from the table:
 - **Hooks exist only where they are installed.** The installer registers six execution hooks plus the status line in `settings.json` ([settings-hooks.js](../bin/lib/settings-hooks.js)). The governance layer is installed for the Claude runtime only and is on by default ([install-steps.js](../bin/lib/install-steps.js), [governance.js](../bin/lib/governance.js)).
 - **The other execution hooks do not block.** The update check, the context monitor, the cost tracker, the spawn tracker and the status line observe or advise.
 
-Customizing the governance layer is covered in [governance-customization.md](governance-customization.md). The hook system is described in [ARCHITECTURE.md](ARCHITECTURE.md#hook-system), with the corrections listed in [Known differences from other documents](#known-differences-from-other-documents).
+Customizing the governance layer is covered in [governance-customization.md](governance-customization.md). The hook system is described in [ARCHITECTURE.md](ARCHITECTURE.md#hook-system).
 
 ### Running phases as a chain
 
@@ -292,25 +292,24 @@ No file in this repository compares work done with GSD against the same work don
 - **Worktree isolation can lose artifacts.** Summary files written in worktrees were lost when the worktrees were cleaned up (v1.1 section, 2026-03-26), and a verifier report written to a gitignored path was lost the same way (v3.0 section, 2026-07-16).
 - **Agents can stall.** One executor stalled twice in v3.0 and needed about two extra resume round trips.
 - **Most gates depend on the model following instructions**, and every instruction-level gate has an override. Treat the hooks and CI as the hard limits and the workflow gates as strong defaults.
-- **A large surface.** 68 commands and 76 workflows take time to learn, and the documentation has drifted from the code in places. See the next section.
+- **A large surface.** 71 commands and 76 workflows take time to learn. Some settings are accepted but do nothing. See the next section.
 - **Prerequisites.** Git is required. `/gsd:ship` needs a remote and an authenticated `gh` command. Blocking hooks apply only where the runtime supports hooks and the installer registered them.
 - **Too heavy for small work.** That is the reason `/gsd:fast` and `/gsd:quick` exist.
 
 Sources for the cost items: [RETROSPECTIVE.md](../.planning/RETROSPECTIVE.md), [execute-plan.md](../get-shit-done/workflows/execute-plan.md), [ship.md](../get-shit-done/workflows/ship.md).
 
-## Known differences from other documents
+## Parts that have no effect today
 
-These are the places where a linked document says something different from the code or workflow files, as of 2026-12-17. This document follows the code and workflow files.
+These exist in the config template, the code or the workflow folder, but nothing acts on them as of 2026-12-17.
 
-- **Prompt guard.** [ARCHITECTURE.md](ARCHITECTURE.md) describes the prompt guard hook as advisory. [gsd-prompt-guard.js](../hooks/gsd-prompt-guard.js) denies the call and exits with code 2.
-- **Counts.** ARCHITECTURE.md gives 44 commands, 46 workflows, 16 agents and 17 tool modules. The directories hold 68, 76, 17 and 23. [docs/README.md](README.md) says 15 agents.
-- **A hook that does not exist.** ARCHITECTURE.md documents a `gsd-workflow-guard.js` hook. There is no such file in `hooks/`. The same hook table omits the config protection, cost tracker and spawn tracker hooks.
-- **Ship and the acceptance test.** [commands/gsd/ship.md](../commands/gsd/ship.md) and the project README say ship follows a passing `/gsd:verify-work`. [ship.md](../get-shit-done/workflows/ship.md) reads only the verification file and only warns when it is missing or has gaps.
-- **Gates that "cannot be skipped".** [CLAUDE.md](../CLAUDE.md) says phase gates cannot be skipped. The workflows provide the overrides listed in [What enforces the gates](#what-enforces-the-gates).
-- **Config keys nothing reads.** [CONFIGURATION.md](CONFIGURATION.md) documents `workflow.verifier`, five `parallelization` sub-keys and several `gates` and `safety` keys. `workflow.verifier` is exposed by the init command but no workflow checks it, so the goal check always runs. The five parallelization sub-keys, `gates.confirm_project`, `gates.confirm_phases`, `gates.confirm_roadmap`, `gates.confirm_plan` and `safety.always_confirm_external_services` are not referenced by any workflow, agent, command or tool module.
-- **Research agents.** [USER-GUIDE.md](USER-GUIDE.md) shows four parallel researchers during plan. [plan-phase.md](../get-shit-done/workflows/plan-phase.md) spawns one `gsd-research-orchestrator`. Four parallel researchers run in `/gsd:new-project`.
-- **An unused workflow file.** [verify-phase.md](../get-shit-done/workflows/verify-phase.md) is marked in its first line as not referenced by any command or runtime workflow. The goal check is the `gsd-verifier` agent, spawned directly by `execute-phase.md`.
-- **Execution history.** USER-GUIDE.md says execution outcomes are tracked in `.planning/history/executions.jsonl`. The `recordExecution` function in [history.cjs](../get-shit-done/bin/lib/history.cjs) has no caller in the tool modules, and no workflow, agent or command file calls a command that records history.
+- **Goal check toggle.** The init command exposes `workflow.verifier`, but no workflow checks it. The goal check always runs.
+- **Parallelization sub-keys.** Only `parallelization.enabled` is read. The other five keys are listed in [Wave-based parallel execution](#wave-based-parallel-execution).
+- **Gate and safety keys.** In the `gates` group, only `execute_next_plan` and `confirm_transition` are read. `safety.always_confirm_external_services` is read by nothing, and no workflow checks the configured value of `safety.always_confirm_destructive`.
+- **Workflow guard.** `hooks.workflow_guard` is still a config key, but the hook it controlled no longer exists.
+- **Execution history.** The `recordExecution` function in [history.cjs](../get-shit-done/bin/lib/history.cjs) has no caller, so nothing writes `.planning/history/executions.jsonl`.
+- **An unused workflow file.** No command or runtime workflow uses [verify-phase.md](../get-shit-done/workflows/verify-phase.md). `execute-phase.md` spawns the `gsd-verifier` agent directly.
+
+Each key's status is marked in [CONFIGURATION.md](CONFIGURATION.md).
 
 ## Related documents
 
