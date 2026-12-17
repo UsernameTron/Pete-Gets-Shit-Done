@@ -1,6 +1,6 @@
 # Testing Patterns
 
-**Analysis Date:** 2026-12-15
+**Analysis Date:** 2026-12-17
 
 ## Test Framework
 
@@ -103,7 +103,7 @@ Keep link validation cases under `tests/fixtures/doc-links/` and coverage and nu
 
 **Confidence markers.** Run `node --test tests/confidence.test.cjs`. The workflow contract checks the quoted helper invocation in `get-shit-done/workflows/confidence.md` and the failure rule for leg 6. For behavioral regressions, run the scanner as a child process with a separate temporary Git repository as its working directory.
 
-1. Put real comment markers next to quoted examples in source, tests and scripts. Assert the exact relative paths, one-based line numbers and marker names. Include spaces and shell punctuation in filenames, CRLF, block comments and owner-qualified markers.
+1. Put real comment markers next to quoted examples in source, tests and scripts. Assert the exact relative paths, one-based line numbers and marker names. Include spaces and shell punctuation in filenames, CRLF, block comments and owner-qualified markers. For template literals, pair comments inside nested substitutions with marker-like template text. For shell heredocs, pair body text with real comments around quoted, queued and continued delimiters.
 2. Stage a Markdown file, then append unfinished tasks. Check that the working copy supplies the results and that completed tasks, prose and fenced examples stay out. Keep cases for punctuation in YAML, shell parameter expansion and consecutive Markdown tasks.
 3. Verify zero findings for identifiers, strings, regexes, ignored files, fixture data and binary files. The symlink case runs on non-Windows systems. Run from a non-Git directory to verify a nonzero exit, a diagnostic and no clean result.
 
@@ -133,4 +133,4 @@ assert.throws(() => migrateToWorkstreams(tmpDir, ''), /Invalid workstream name/)
 
 ---
 
-*Testing analysis: 2026-12-15*
+*Testing analysis: 2026-12-17*

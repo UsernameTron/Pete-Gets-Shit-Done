@@ -1,6 +1,6 @@
 # Coding Conventions
 
-**Analysis Date:** 2026-12-15
+**Analysis Date:** 2026-12-17
 
 ## Naming Patterns
 
@@ -39,7 +39,7 @@ For JSON exceeding 50,000 characters, support the `@file:` pointer. A failed tem
 
 ## Comments
 
-- Reserve `TODO`, `FIXME` and `XXX` at the start of a comment for unfinished work. For Markdown tasks, start a line with `TODO:` or use a marker at the start of an unchecked item. Put illustrative snippets inside fenced code blocks. `get-shit-done/bin/lib/confidence-markers.cjs` tracks fences, quotes and block comments across lines.
+- Reserve `TODO`, `FIXME` and `XXX` at the start of a comment for unfinished work. For Markdown tasks, start a line with `TODO:` or use a marker at the start of an unchecked item. Put illustrative snippets inside fenced code blocks. `get-shit-done/bin/lib/confidence-markers.cjs` tracks fences, quotes and block comments across lines. Track brace depth within each JavaScript template substitution and consume shell heredoc bodies in redirect order to keep marker detection in source context.
 - Explain process boundaries, compatibility and failure modes where they affect implementation. Examples include synchronous stdout writes in `get-shit-done/bin/lib/core.cjs` and temporary home isolation in `scripts/run-tests.cjs`.
 - Use JSDoc for argument variants, return shapes and optional behavior. See `runGsdTools` in `tests/helpers.cjs` and `measureCoverageFromJson` in `scripts/check-doc-drift.cjs`.
 
@@ -65,4 +65,4 @@ Register host-specific behavior in `bin/lib/runtimes/`. For Codex, `bin/lib/inst
 
 ---
 
-*Convention analysis: 2026-12-15*
+*Convention analysis: 2026-12-17*

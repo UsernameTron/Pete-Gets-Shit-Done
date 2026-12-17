@@ -1,6 +1,6 @@
 # Codebase Concerns
 
-**Analysis Date:** 2026-12-15
+**Analysis Date:** 2026-12-17
 
 ## Tech Debt
 
@@ -48,8 +48,8 @@
 **Unfinished work markers**
 
 - Leg 6 of `get-shit-done/workflows/confidence.md` uses `get-shit-done/bin/lib/confidence-markers.cjs` from the runtime. Run it at the target Git root. The helper reads tracked and visible untracked working files, skips ignored untracked paths and fixtures, and reports one finding per matching line. A finding triggers a warning. Discovery errors or invalid output fail the leg.
-- The scanner recognizes comment syntax by language and explicit Markdown tasks outside fenced examples. Shell here-documents and nested JavaScript template expressions can blur the boundary between literal text and comments. Check ambiguous findings at the reported path and line. A clean scan cannot rule out unfinished work without a recognized marker.
-- Keep positive and negative cases together in `tests/confidence.test.cjs`. Cover owner-qualified comments, quoted examples, Markdown fences, checked tasks, modified tracked files and Git failures. Reproduce ambiguous syntax in a temporary repository before changing the matching rules.
+- The scanner recognizes comment syntax by language and explicit Markdown tasks outside fenced examples. It checks JavaScript template substitutions for comments while skipping literal template text. It treats shell heredoc bodies as data, including command substitutions inside an expandable body, and resumes scanning after their delimiters. Review ambiguous findings at the reported path and line. A clean scan cannot rule out unfinished work without a recognized marker.
+- Keep positive and negative cases together in `tests/confidence.test.cjs`. Cover owner-qualified comments, quoted examples, Markdown fences, checked tasks, modified tracked files, Git failures, nested template substitutions and heredoc delimiters. Reproduce ambiguous syntax in a temporary repository before changing the matching rules.
 
 **Hook fixtures mutate tracked files**
 
@@ -97,4 +97,4 @@
 
 ---
 
-*Concerns audit: 2026-12-15*
+*Concerns audit: 2026-12-17*

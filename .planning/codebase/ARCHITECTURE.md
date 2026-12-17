@@ -1,6 +1,6 @@
 # Architecture
 
-**Analysis Date:** 2026-12-15
+**Analysis Date:** 2026-12-17
 
 ## Pattern Overview
 
@@ -41,7 +41,7 @@ GSD is a file-backed workflow system. A Node.js installer packages Markdown comm
 
 1. `commands/gsd/confidence.md` forwards arguments to `get-shit-done/workflows/confidence.md`. The procedure obtains milestone context through `init milestone-op` in `get-shit-done/bin/lib/init.cjs`.
 2. `get-shit-done/workflows/quality-sweep.md` combines health, acceptance items and independent audits. `get-shit-done/bin/lib/verify.cjs` handles health and `get-shit-done/bin/lib/uat.cjs` scans for unresolved acceptance items.
-3. For repository cleanliness, `get-shit-done/workflows/confidence.md` runs the installed `get-shit-done/bin/lib/confidence-markers.cjs` directly with the target project root as its working directory. It uses Git to enumerate tracked and visible untracked files, reads their working copies and checks source comments and explicit Markdown tasks. Each matching line contributes one finding with a relative path, one-based line number and marker.
+3. For repository cleanliness, `get-shit-done/workflows/confidence.md` runs the installed `get-shit-done/bin/lib/confidence-markers.cjs` directly with the target project root as its working directory. It uses Git to enumerate tracked and visible untracked files, reads their working copies and checks source comments and explicit Markdown tasks. The scanner tracks nested JavaScript template substitutions and shell heredoc delimiters across lines. Each matching line contributes one finding with a relative path, one-based line number and marker.
 4. The workflow combines these verdicts with `get-shit-done/references/build-verification.md`, codebase maps, documentation checks and repository status in `.planning/CONFIDENCE.md`. Shipping requires a separate decision.
 
 **State management**
@@ -83,4 +83,4 @@ GSD is a file-backed workflow system. A Node.js installer packages Markdown comm
 
 ---
 
-*Architecture analysis: 2026-12-15*
+*Architecture analysis: 2026-12-17*

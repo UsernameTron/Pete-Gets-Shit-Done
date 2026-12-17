@@ -1,6 +1,6 @@
 # Codebase Structure
 
-**Analysis Date:** 2026-12-15
+**Analysis Date:** 2026-12-17
 
 ## Directory Layout
 
@@ -98,4 +98,4 @@ Pete-Gets-Shit-Done/
 
 ---
 
-*Structure analysis: 2026-12-15*
+*Structure analysis: 2026-12-17*
