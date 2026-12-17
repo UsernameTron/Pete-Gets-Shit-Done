@@ -1,7 +1,10 @@
 ---
 name: gsd:checkpoint
 description: Write a checkpoint capturing current session state to .planning/CHECKPOINT.json. Use before /clear, at session end, or when context is getting long. Captures git state, milestone/phase progress, completed plans, and next action.
-user-invocable: true
+argument-hint: "[note] [--next-action <command>]"
+allowed-tools:
+  - Read
+  - Bash
 ---
 
 # /gsd:checkpoint
@@ -38,7 +41,7 @@ The checkpoint is written to `.planning/CHECKPOINT.json`. The next session's `/g
 
 ## Instructions
 
-Route to: `@get-shit-done/workflows/checkpoint.md`
+Route to: @~/.claude/get-shit-done/workflows/checkpoint.md
 
 Pass any free text after the command as the `context_note` override.
 Pass `--next-action` value as the `next_action` override if provided.

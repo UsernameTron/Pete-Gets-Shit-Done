@@ -2,7 +2,7 @@
 
 A one-line index of every slash command, internal workflow, and runtime hook in the get-shit-done execution engine. For full syntax, flags, options, and examples, see the detailed [Command Reference](COMMANDS.md).
 
-**Inventory:** 67 slash commands &middot; 23 internal workflows &middot; 10 hooks. Generated from the live repository.
+**Inventory:** 71 slash commands &middot; 23 internal workflows &middot; 10 hooks. Generated from the live repository.
 
 Items marked **`NEW`** shipped in the current unreleased cycle (the autonomous-workflows suite, on-demand ecosystem mapping, per-agent spawn telemetry, and two governance safety valves).
 
@@ -105,6 +105,7 @@ A styled, theme-aware HTML version of this index is at [`COMMAND-INDEX.html`](CO
 | `/gsd:map-codebase` | Map the codebase with parallel agents into `.planning/codebase/` documents. |
 | `/gsd:crew` | Show the agent roster and capability map, and self-assess for coverage gaps. |
 | `/gsd:audit-agents` | Audit the agent ecosystem for schema, tool, hygiene, naming, and install-drift issues. |
+| `/gsd:confidence` | Full pre-ship sweep that ends in one scorecard: SHIP-READY, FIX-FIRST, or BLOCKED. |
 | `/gsd:audit-deps` | Audit package dependencies for CVEs, staleness, and license compatibility. |
 | `/gsd:audit-uat` | Cross-phase audit of every outstanding UAT and verification item. |
 | `/gsd:ecosystem-map` **`NEW`** | Regenerate the lifecycle-clustered ecosystem map with append-only drift history. |
@@ -119,6 +120,8 @@ A styled, theme-aware HTML version of this index is at [`COMMAND-INDEX.html`](CO
 | `/gsd:prime-patterns` | Boot a session with full context plus the KB pattern library injected. |
 | `/gsd:resume-work` | Resume from a previous session with full context restored. |
 | `/gsd:pause-work` | Write a context handoff when pausing mid-phase. |
+| `/gsd:checkpoint` | Save session state to `.planning/CHECKPOINT.json` so the next session can resume from it. |
+| `/gsd:daily` | Morning dashboard: milestone, phase, plan progress, git state, warnings, and the next command. |
 | `/gsd:progress` | Check progress, show context, and route to the next action. |
 | `/gsd:next` | Advance automatically to the next logical step in the workflow. |
 | `/gsd:do` **`NEW`** | Route freeform text to the right command — or a named autonomous flow. |
@@ -146,6 +149,7 @@ A styled, theme-aware HTML version of this index is at [`COMMAND-INDEX.html`](CO
 | `/gsd:new-project` | Initialize a project with deep context gathering and a `PROJECT.md`. |
 | `/gsd:settings` | Configure GSD workflow toggles and the model profile. |
 | `/gsd:set-profile` | Switch the model profile for agents: quality, balanced, budget, or inherit. |
+| `/gsd:harden-repo` | Audit GitHub branch protection against the standard policy; `--fix` applies it after confirmation. |
 | `/gsd:health` | Diagnose `.planning/` integrity and optionally repair it. |
 | `/gsd:update` | Update GSD to the latest version with a changelog display. |
 | `/gsd:reapply-patches` | Reapply your local modifications after a GSD update. |

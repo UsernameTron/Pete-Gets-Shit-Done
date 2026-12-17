@@ -1,7 +1,9 @@
 ---
 name: gsd:daily
 description: Morning briefing dashboard showing milestone progress, phase status, plan completion, git state, warnings, and the exact next GSD command. Run at session start for instant orientation.
-user-invocable: true
+allowed-tools:
+  - Read
+  - Bash
 ---
 
 # /gsd:daily
@@ -32,4 +34,4 @@ No arguments. Reads `CHECKPOINT.json` first (if present), falls back to `STATE.m
 
 ## Instructions
 
-Route to: `@get-shit-done/workflows/daily.md`
+Route to: @~/.claude/get-shit-done/workflows/daily.md

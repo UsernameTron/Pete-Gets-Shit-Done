@@ -260,6 +260,21 @@ Create context handoff when pausing work mid-phase.
 
 Usage: `/gsd:pause-work`
 
+**`/gsd:checkpoint [note]`**
+Save session state to `.planning/CHECKPOINT.json` so the next session can resume from it.
+
+Usage: `/gsd:checkpoint`
+
+**`/gsd:daily`**
+Morning dashboard: milestone, phase, plan progress, git state, warnings, and the next command.
+
+Usage: `/gsd:daily`
+
+**`/gsd:harden-repo [--fix] [--dry-run]`**
+Audit GitHub branch protection against the standard policy; `--fix` applies it after confirmation.
+
+Usage: `/gsd:harden-repo`
+
 ### Debugging
 
 **`/gsd:debug [issue description]`**
