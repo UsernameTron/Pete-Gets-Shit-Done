@@ -1,6 +1,6 @@
 # GSD Agent Reference
 
-> All 15 specialized agents — roles, tools, spawn patterns, and relationships. For architecture context, see [Architecture](ARCHITECTURE.md).
+> All 17 specialized agents: roles, tools, spawn patterns, and relationships. For architecture context, see [Architecture](ARCHITECTURE.md).
 
 ---
 
@@ -20,9 +20,11 @@ GSD uses a multi-agent architecture where thin orchestrators (workflow files) sp
 | Executors | 1 | executor |
 | Checkers | 1 | ui-checker |
 | Verifiers | 1 | verifier (scope: general/plan/integration/nyquist) |
-| Auditors | 1 | ui-auditor |
+| Auditors | 3 | ui-auditor, dependency-auditor, ecosystem-auditor |
+| Validators | 1 | validator-hub (target: extension/ecosystem) |
 | Mappers | 1 | codebase-mapper |
 | Debuggers | 1 | debugger |
+| Profilers | 1 | user-profiler |
 
 ---
 
@@ -286,6 +288,67 @@ GSD uses a multi-agent architecture where thin orchestrators (workflow files) sp
 
 ---
 
+### gsd-dependency-auditor
+
+**Role:** Audits package dependencies for security vulnerabilities, outdated versions, and license compatibility.
+
+| Property | Value |
+|----------|-------|
+| **Spawned by** | `/gsd:audit-deps`, `quality-sweep` workflow |
+| **Parallelism** | Single instance (runs alongside gsd-ecosystem-auditor in `quality-sweep`) |
+| **Tools** | Read, Write, Bash, Glob, Grep, WebSearch, WebFetch |
+| **Model (balanced)** | Haiku |
+| **Color** | Orange |
+| **Produces** | `.planning/dependencies/DEPENDENCIES-REPORT.md` with a BLOCK/FLAG/PASS verdict |
+
+**Key behaviors:**
+- Supports npm/pnpm/yarn, pip/poetry/uv, cargo, go mod, bundler, and composer
+- Audits each package manager separately in a monorepo, then merges the findings
+- Reports only: never upgrades packages or edits existing files
+
+---
+
+### gsd-ecosystem-auditor
+
+**Role:** Audits the GSD agent files in `agents/` for structure, permissions, and consistency.
+
+| Property | Value |
+|----------|-------|
+| **Spawned by** | `/gsd:audit-agents`, `quality-sweep` workflow |
+| **Parallelism** | Single instance (runs alongside gsd-dependency-auditor in `quality-sweep`) |
+| **Tools** | Read, Write, Bash, Glob, Grep |
+| **Model (balanced)** | Haiku |
+| **Color** | Purple |
+| **Produces** | `.planning/ecosystem/ECOSYSTEM-REPORT.md` with a BLOCK/FLAG/PASS verdict |
+
+**Key behaviors:**
+- Checks six areas: frontmatter schema, tool/permission consistency, hygiene compliance, description quality, naming collisions, and install drift
+- Compares `agents/` with the installed copies in `~/.claude/agents/` to find drift
+- Covers `gsd-*` agents only, not project helpers in `.claude/agents/`
+- Reports only: never edits agent files
+
+---
+
+### gsd-validator-hub
+
+**Role:** Read-only validation of Claude Code extensions and agent ecosystems. Accepts a `target` parameter (`extension` or `ecosystem`).
+
+| Property | Value |
+|----------|-------|
+| **Spawned by** | `/gsd:ship` (target: ecosystem, before the PR is created) |
+| **Parallelism** | Single instance |
+| **Tools** | Read, Bash, Glob, Grep |
+| **Model (balanced)** | Haiku |
+| **Color** | Blue |
+| **Produces** | PASS/WARN/FAIL report returned to the caller (no file written) |
+
+**Key behaviors:**
+- **extension**: Checks skills, hooks, agents, plugins, settings, and permission rules against their schemas
+- **ecosystem**: Checks frontmatter, system prompts, resource references, memory, routing, and overall coherence
+- A FAIL does not block `/gsd:ship`; the issues are listed in the PR body under "Known Issues"
+
+---
+
 ### gsd-codebase-mapper
 
 **Role:** Explores codebase and writes structured analysis documents.
@@ -369,12 +432,15 @@ Communication style, decision patterns, debugging approach, UX preferences, vend
 | ui-checker | ✓ | | | ✓ | ✓ | ✓ | | | |
 | verifier | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | | |
 | ui-auditor | ✓ | ✓ | | ✓ | ✓ | ✓ | | | |
+| dependency-auditor | ✓ | ✓ | | ✓ | ✓ | ✓ | ✓ | ✓ | |
+| ecosystem-auditor | ✓ | ✓ | | ✓ | ✓ | ✓ | | | |
+| validator-hub | ✓ | | | ✓ | ✓ | ✓ | | | |
 | codebase-mapper | ✓ | ✓ | | ✓ | ✓ | ✓ | | | |
 | debugger | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | |
 | user-profiler | ✓ | | | | | | | | |
 
 **Principle of Least Privilege:**
-- Checkers (ui-checker) are read-only (no Write/Edit) — they evaluate, never modify
+- Checkers and validators (ui-checker, validator-hub) are read-only (no Write/Edit): they evaluate, never modify
 - Researchers have web access — they need current ecosystem information
 - Executors have Edit — they modify code but not web access
 - Mappers have Write — they write analysis documents but not Edit (no code changes)
