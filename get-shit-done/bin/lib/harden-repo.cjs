@@ -129,10 +129,16 @@ function readProtection(owner, repo, branch) {
   const result = execGh(['api', `repos/${owner}/${repo}/branches/${branch}/protection`]);
 
   if (result.exitCode !== 0) {
-    // 404 means no protection configured
-    if (result.stderr.includes('404') || result.stderr.includes('Not Found') ||
-        result.stdout.includes('404') || result.stdout.includes('Branch not protected')) {
+    // Only "Branch not protected" means no protection. GitHub also answers a
+    // plain 404 Not Found when the caller lacks admin access or gh is not
+    // logged in; reading that as "unprotected" would let --fix overwrite
+    // real protection.
+    const out = result.stderr + result.stdout;
+    if (out.includes('Branch not protected')) {
       return null;
+    }
+    if (out.includes('404') || out.includes('Not Found')) {
+      error('Cannot read branch protection (HTTP 404 Not Found). Reading it needs admin access to the repo and a working gh login. Check `gh auth status` and that the active account is a repo admin.');
     }
     error(`Failed to read branch protection: ${result.stderr}`);
   }

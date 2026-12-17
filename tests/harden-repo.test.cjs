@@ -564,11 +564,19 @@ exit 2
     assert.strictEqual(fs.existsSync(path.join(dir, 'put.json')), false);
   });
 
-  test('404 from protection endpoint is treated as no protection', () => {
-    reset({ get_err: 'gh: Not Found (HTTP 404)' });
+  test('"Branch not protected" 404 is treated as no protection', () => {
+    reset({ get_err: 'gh: Branch not protected (HTTP 404)' });
     const out = JSON.parse(run([]).output);
     assert.strictEqual(out.noProtection, true);
     assert.strictEqual(out.allPass, false);
+  });
+
+  test('plain 404 Not Found (no admin access) exits with error, not "no protection"', () => {
+    reset({ get_err: 'gh: Not Found (HTTP 404)' });
+    const r = run(['--fix']);
+    assert.strictEqual(r.success, false);
+    assert.ok(r.error.includes('needs admin access'), r.error);
+    assert.strictEqual(fs.existsSync(path.join(dir, 'put.json')), false);
   });
 
   test('non-404 read failure exits with error', () => {
