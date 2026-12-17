@@ -69,6 +69,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Generated `STATUS.md` dashboard artifact** — now gitignored (450549c, #65)
 
 ### Fixed
+- **Reinstall re-added governance hooks the user had edited or removed**: the installer skipped a template hook only when the exact same command was already in `settings.json`, so any edited or deleted hook came back in its stock form. Installed hooks are now recorded in `gsd-governance-hooks.json` beside `settings.json`, and a reinstall leaves edited or removed ones as they are
 - **Regression gate in `execute-phase`**: now runs the project's own test runner, including Node's built-in one, instead of always trying Jest and then Vitest. It also no longer skips prior phases whose path happens to contain the current phase number
 - **`/gsd:pause-work` phase detection**: works with the standard macOS `grep`, and matches numbered plan files such as `05-01-PLAN.md`
 - **Uninstall left dead hook registrations** — `--uninstall` deleted `gsd-cost-tracker.js`, `gsd-config-protection.js`, and `gsd-spawn-tracker.js` but left their `settings.json` entries pointing at missing files; all three are now removed, with a regression assertion across every settings.json runtime
