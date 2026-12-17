@@ -478,7 +478,6 @@ GSD stores project settings in `.planning/config.json`. Configure during `/gsd:n
   "workflow": {
     "research": true,
     "plan_check": true,
-    "verifier": true,
     "nyquist_validation": true,
     "ui_phase": true,
     "ui_safety_gate": true,
@@ -488,8 +487,7 @@ GSD stores project settings in `.planning/config.json`. Configure during `/gsd:n
   },
   "resolve_model_ids": "anthropic",
   "hooks": {
-    "context_warnings": true,
-    "workflow_guard": false
+    "context_warnings": true
   },
   "git": {
     "branching_strategy": "none",
@@ -523,7 +521,6 @@ GSD stores project settings in `.planning/config.json`. Configure during `/gsd:n
 |---------|---------|---------|------------------|
 | `workflow.research` | `true`, `false` | `true` | Domain investigation before planning |
 | `workflow.plan_check` | `true`, `false` | `true` | Plan verification loop (up to 3 iterations) |
-| `workflow.verifier` | `true`, `false` | `true` | No effect today: no workflow reads it, so goal verification always runs |
 | `workflow.nyquist_validation` | `true`, `false` | `true` | Validation architecture research during plan-phase; 8th plan-check dimension |
 | `workflow.ui_phase` | `true`, `false` | `true` | Generate UI design contracts for frontend phases |
 | `workflow.ui_safety_gate` | `true`, `false` | `true` | plan-phase prompts to run /gsd:ui-phase for frontend phases |
@@ -536,7 +533,6 @@ GSD stores project settings in `.planning/config.json`. Configure during `/gsd:n
 | Setting | Options | Default | What it Controls |
 |---------|---------|---------|------------------|
 | `hooks.context_warnings` | `true`, `false` | `true` | Context window usage warnings |
-| `hooks.workflow_guard` | `true`, `false` | `false` | No effect today: the workflow guard hook no longer exists |
 
 Disable workflow toggles to speed up phases in familiar domains or when conserving tokens.
 

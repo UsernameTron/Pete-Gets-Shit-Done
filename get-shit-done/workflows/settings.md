@@ -1,5 +1,5 @@
 <purpose>
-Interactive configuration of GSD workflow agents (research, plan_check, verifier) and model profile selection via multi-question prompt. Updates .planning/config.json with user preferences. Optionally saves settings as global defaults (~/.gsd/defaults.json) for future projects.
+Interactive configuration of GSD workflow agents (research, plan_check) and model profile selection via multi-question prompt. Updates .planning/config.json with user preferences. Optionally saves settings as global defaults (~/.gsd/defaults.json) for future projects.
 </purpose>
 
 <required_reading>
@@ -28,7 +28,6 @@ cat .planning/config.json
 Parse current values (default to `true` if not present):
 - `workflow.research` — spawn researcher during plan-phase
 - `workflow.plan_check` — spawn plan checker during plan-phase
-- `workflow.verifier` — spawn verifier during execute-phase
 - `workflow.nyquist_validation` — validation architecture research during plan-phase (default: true if absent)
 - `workflow.ui_phase` — generate UI-SPEC.md design contracts for frontend phases (default: true if absent)
 - `workflow.ui_safety_gate` — prompt to run /gsd:ui-phase before planning frontend phases (default: true if absent)
@@ -68,15 +67,6 @@ AskUserQuestion([
     options: [
       { label: "Yes", description: "Verify plans meet phase goals" },
       { label: "No", description: "Skip plan verification" }
-    ]
-  },
-  {
-    question: "Spawn Execution Verifier? (verifies phase completion)",
-    header: "Verifier",
-    multiSelect: false,
-    options: [
-      { label: "Yes", description: "Verify must-haves after execution" },
-      { label: "No", description: "Skip post-execution verification" }
     ]
   },
   {
@@ -168,7 +158,6 @@ Merge new settings into existing config.json:
   "workflow": {
     "research": true/false,
     "plan_check": true/false,
-    "verifier": true/false,
     "auto_advance": true/false,
     "nyquist_validation": true/false,
     "ui_phase": true/false,
@@ -183,8 +172,7 @@ Merge new settings into existing config.json:
     "quick_branch_template": <string|null>
   },
   "hooks": {
-    "context_warnings": true/false,
-    "workflow_guard": true/false
+    "context_warnings": true/false
   }
 }
 ```
@@ -228,7 +216,6 @@ Write `~/.gsd/defaults.json` with:
   "workflow": {
     "research": <current>,
     "plan_check": <current>,
-    "verifier": <current>,
     "auto_advance": <current>,
     "nyquist_validation": <current>,
     "ui_phase": <current>,
@@ -252,7 +239,6 @@ Display:
 | Model Profile        | {quality/balanced/budget/inherit} |
 | Plan Researcher      | {On/Off} |
 | Plan Checker         | {On/Off} |
-| Execution Verifier   | {On/Off} |
 | Auto-Advance         | {On/Off} |
 | Nyquist Validation   | {On/Off} |
 | UI Phase             | {On/Off} |

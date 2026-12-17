@@ -558,7 +558,7 @@ describe('validate health --repair command', () => {
     assert.ok(diskConfig.workflow, 'config should have nested workflow object');
     assert.strictEqual(diskConfig.workflow.research, true, 'workflow.research should default to true');
     assert.strictEqual(diskConfig.workflow.plan_check, true, 'workflow.plan_check should default to true');
-    assert.strictEqual(diskConfig.workflow.verifier, true, 'workflow.verifier should default to true');
+    assert.strictEqual(diskConfig.workflow.verifier, undefined, 'removed key workflow.verifier is not written');
     assert.strictEqual(diskConfig.workflow.nyquist_validation, true, 'workflow.nyquist_validation should default to true');
     // Verify branch templates are present
     assert.strictEqual(diskConfig.phase_branch_template, 'gsd/phase-{phase}-{slug}');

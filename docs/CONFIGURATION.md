@@ -23,7 +23,6 @@ GSD stores project settings in `.planning/config.json`. Created during `/gsd:new
   "workflow": {
     "research": true,
     "plan_check": true,
-    "verifier": true,
     "auto_advance": false,
     "nyquist_validation": true,
     "ui_phase": true,
@@ -36,16 +35,10 @@ GSD stores project settings in `.planning/config.json`. Created during `/gsd:new
     "text_mode": false
   },
   "hooks": {
-    "context_warnings": true,
-    "workflow_guard": false
+    "context_warnings": true
   },
   "parallelization": {
-    "enabled": true,
-    "plan_level": true,
-    "task_level": false,
-    "skip_checkpoints": true,
-    "max_concurrent_agents": 3,
-    "min_plans_for_parallel": 2
+    "enabled": true
   },
   "git": {
     "branching_strategy": "none",
@@ -54,18 +47,11 @@ GSD stores project settings in `.planning/config.json`. Created during `/gsd:new
     "quick_branch_template": null
   },
   "gates": {
-    "confirm_project": true,
-    "confirm_phases": true,
-    "confirm_roadmap": true,
-    "confirm_breakdown": true,
-    "confirm_plan": true,
     "execute_next_plan": true,
-    "issues_review": true,
     "confirm_transition": true
   },
   "safety": {
-    "always_confirm_destructive": true,
-    "always_confirm_external_services": true
+    "always_confirm_destructive": true
   },
   "agent_skills": {}
 }
@@ -93,7 +79,6 @@ All workflow toggles follow the **absent = enabled** pattern. If a key is missin
 |---------|------|---------|-------------|
 | `workflow.research` | boolean | `true` | Domain investigation before planning each phase |
 | `workflow.plan_check` | boolean | `true` | Plan verification loop (up to 3 iterations) |
-| `workflow.verifier` | boolean | `true` | No effect today: no workflow reads it, so goal verification always runs |
 | `workflow.auto_advance` | boolean | `false` | Auto-chain discuss → plan → execute without stopping |
 | `workflow.nyquist_validation` | boolean | `true` | Test coverage mapping during plan-phase research |
 | `workflow.ui_phase` | boolean | `true` | Generate UI design contracts for frontend phases |
@@ -107,11 +92,11 @@ All workflow toggles follow the **absent = enabled** pattern. If a key is missin
 
 ### Recommended Presets
 
-| Scenario | mode | granularity | profile | research | plan_check | verifier |
-|----------|------|-------------|---------|----------|------------|----------|
-| Prototyping | `yolo` | `coarse` | `budget` | `false` | `false` | `false` |
-| Normal development | `interactive` | `standard` | `balanced` | `true` | `true` | `true` |
-| Production release | `interactive` | `fine` | `quality` | `true` | `true` | `true` |
+| Scenario | mode | granularity | profile | research | plan_check |
+|----------|------|-------------|---------|----------|------------|
+| Prototyping | `yolo` | `coarse` | `budget` | `false` | `false` |
+| Normal development | `interactive` | `standard` | `balanced` | `true` | `true` |
+| Production release | `interactive` | `fine` | `quality` | `true` | `true` |
 
 ---
 
@@ -133,7 +118,6 @@ If `.planning/` is in `.gitignore`, `commit_docs` is automatically `false` regar
 | Setting | Type | Default | Description |
 |---------|------|---------|-------------|
 | `hooks.context_warnings` | boolean | `true` | Show context window usage warnings via context monitor hook |
-| `hooks.workflow_guard` | boolean | `false` | No effect today: the workflow guard hook no longer exists |
 
 The prompt injection guard hook (`gsd-prompt-guard.js`) is always active and cannot be disabled — it's a security feature, not a workflow toggle.
 
@@ -216,13 +200,8 @@ node gsd-tools.cjs config-set agent_skills.gsd-executor '["skills/my-skill"]'
 | Setting | Type | Default | Description |
 |---------|------|---------|-------------|
 | `parallelization.enabled` | boolean | `true` | Run independent plans simultaneously |
-| `parallelization.plan_level` | boolean | `true` | No effect today |
-| `parallelization.task_level` | boolean | `false` | No effect today |
-| `parallelization.skip_checkpoints` | boolean | `true` | No effect today |
-| `parallelization.max_concurrent_agents` | number | `3` | No effect today |
-| `parallelization.min_plans_for_parallel` | number | `2` | No effect today |
 
-> **Only `parallelization.enabled` is read.** No workflow, agent, or CLI module reads the other five keys. Each wave runs one executor per plan.
+> Each wave runs one executor per plan.
 
 > **Pre-commit hooks and parallel execution**: When parallelization is enabled, executor agents commit with `--no-verify` to avoid build lock contention (e.g., cargo lock fights in Rust projects). The orchestrator validates hooks once after each wave completes. STATE.md writes are protected by file-level locking to prevent concurrent write corruption. If you need hooks to run per-commit, set `parallelization.enabled: false`.
 
@@ -279,16 +258,8 @@ Control confirmation prompts during workflows.
 
 | Setting | Type | Default | Description |
 |---------|------|---------|-------------|
-| `gates.confirm_project` | boolean | `true` | No effect today: nothing reads it |
-| `gates.confirm_phases` | boolean | `true` | No effect today: nothing reads it |
-| `gates.confirm_roadmap` | boolean | `true` | No effect today: nothing reads it |
-| `gates.confirm_breakdown` | boolean | `true` | No effect today: the planner's confirmation follows `mode` instead |
-| `gates.confirm_plan` | boolean | `true` | No effect today: nothing reads it |
 | `gates.execute_next_plan` | boolean | `true` | Confirm before executing next plan |
-| `gates.issues_review` | boolean | `true` | No effect today: the issues review step follows `mode` instead |
 | `gates.confirm_transition` | boolean | `true` | Confirm phase transition |
-
-Only `execute_next_plan` and `confirm_transition` are read.
 
 ---
 
@@ -297,7 +268,6 @@ Only `execute_next_plan` and `confirm_transition` are read.
 | Setting | Type | Default | Description |
 |---------|------|---------|-------------|
 | `safety.always_confirm_destructive` | boolean | `true` | The phase transition workflow applies this as a fixed rule; no workflow checks the configured value |
-| `safety.always_confirm_external_services` | boolean | `true` | No effect today: nothing reads it |
 
 ---
 

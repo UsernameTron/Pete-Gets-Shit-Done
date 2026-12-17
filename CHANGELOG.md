@@ -68,7 +68,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Roadmap pruning** — removed stale v2.9 phase-detail blocks flagged by health W006 (09b09e2, #66)
 - **Generated `STATUS.md` dashboard artifact** — now gitignored (450549c, #65)
 
+### Removed
+- **14 config settings that had no effect**: `workflow.verifier`, `hooks.workflow_guard`, five `parallelization` sub-keys (`plan_level`, `task_level`, `skip_checkpoints`, `max_concurrent_agents`, `min_plans_for_parallel`), six `gates` keys (`confirm_project`, `confirm_phases`, `confirm_roadmap`, `confirm_breakdown`, `confirm_plan`, `issues_review`) and `safety.always_confirm_external_services`. Nothing read them. They are gone from the config template, `/gsd:settings` and the docs; existing config files that still hold them keep working, and the keys are ignored
+
 ### Fixed
+- **`gsd-dependency-auditor` description**: it said `/gsd:new-project` runs it; it is run by `/gsd:audit-deps` and the `quality-sweep` workflow
 - **Reinstall re-added governance hooks the user had edited or removed**: the installer skipped a template hook only when the exact same command was already in `settings.json`, so any edited or deleted hook came back in its stock form. Installed hooks are now recorded in `gsd-governance-hooks.json` beside `settings.json`, and a reinstall leaves edited or removed ones as they are, with a warning that each one's protection is not active. If none of the recorded hooks is still in `settings.json`, as after a reset, all are installed again
 - **Regression gate in `execute-phase`**: now runs the project's own test runner, including Node's built-in one, instead of always trying Jest and then Vitest. It also no longer skips prior phases whose path happens to contain the current phase number
 - **`/gsd:pause-work` phase detection**: works with the standard macOS `grep`, and matches numbered plan files such as `05-01-PLAN.md`
