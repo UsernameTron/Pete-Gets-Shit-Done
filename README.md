@@ -56,7 +56,7 @@ GSD is two layers in one install:
 
 | Layer | What it does | Components |
 |-------|-------------|------------|
-| Execution Engine | discuss → plan → execute → verify → ship | 68 commands, 17 agents, 7 hooks, wave-based parallel execution |
+| Execution Engine | discuss → plan → execute → verify → ship | 71 commands, 17 agents, 7 hooks, wave-based parallel execution |
 | Governance Framework | Session management, safety guardrails, project standards, extension generation | CLAUDE.md template, 10 hooks, permission rules, 2 plugin engines (33 skills, 7 subagents), 8 reference docs |
 | Model profiles | Per-agent model selection, set by you through `model_profile` and `model_overrides` | model-profiles.cjs |
 
@@ -66,7 +66,7 @@ The full inventory:
 
 | Metric | Count |
 |--------|-------|
-| GSD commands | 68 |
+| GSD commands | 71 |
 | Specialized agents | 17 |
 | Runtime hooks | 18 (7 execution + 10 governance + 1 MCP health check) |
 | Plugin skills | 33 (26 code factory + 7 MCP ecosystem) |
@@ -249,7 +249,7 @@ If you prefer not to use that flag, add this to your project's `.claude/settings
 
 ## Command Syntax
 
-Before we get into the 68 commands that make this thing work, the syntax varies by runtime — because apparently standardization is too much to ask of the AI tooling ecosystem:
+Before we get into the 71 commands that make this thing work, the syntax varies by runtime — because apparently standardization is too much to ask of the AI tooling ecosystem:
 
 | Runtime | Pattern | Example |
 |---------|---------|---------|
@@ -1311,7 +1311,7 @@ The governance template (`governance/templates/global/CLAUDE.md`) defines:
 
 All slash commands available across the three plugin systems.
 
-### GSD Commands (68)
+### GSD Commands (71)
 
 | Command | Description |
 |---------|-------------|
@@ -1325,12 +1325,14 @@ All slash commands available across the three plugin systems.
 | `/gsd:audit-uat` | Cross-phase audit of all outstanding UAT and verification items |
 | `/gsd:autonomous` | Run all remaining phases autonomously — discuss, plan, execute per phase |
 | `/gsd:check-todos` | List pending todos and select one to work on |
+| `/gsd:checkpoint` | Save session state to `.planning/CHECKPOINT.json` so the next session can resume from it |
 | `/gsd:ci-watch` | Poll GitHub Actions for the current branch, stream live status, diagnose failures, and suggest fixes |
 | `/gsd:cleanup` | Archive accumulated phase directories from completed milestones |
 | `/gsd:closeout` | Comprehensive project closeout — orient, audit, verify, capture, ship, finalize, polish |
 | `/gsd:complete-milestone` | Archive completed milestone and prepare for next version |
 | `/gsd:confidence` | Chained sweep (health, audits, build/test/lint, map refresh, doc sync, cleanliness) ending in one SHIP-READY / FIX-FIRST / BLOCKED scorecard |
 | `/gsd:crew` | Agent roster, capability map, and self-assessment with improvement plans |
+| `/gsd:daily` | Morning dashboard: milestone, phase, plan progress, git state, warnings, and the next command |
 | `/gsd:debug` | Systematic debugging with persistent state across context resets |
 | `/gsd:discuss-phase` | Gather phase context through adaptive questioning before planning |
 | `/gsd:do` | Route freeform text to the right GSD command automatically |
@@ -1339,6 +1341,7 @@ All slash commands available across the three plugin systems.
 | `/gsd:fast` | Execute a trivial task inline — no subagents, no planning overhead |
 | `/gsd:finalize` | End-to-end project finalization — verify, archive, report, push, confirm clean |
 | `/gsd:forensics` | Post-mortem investigation for failed GSD workflows |
+| `/gsd:harden-repo` | Audit GitHub branch protection against the standard policy; `--fix` applies it after confirmation |
 | `/gsd:health` | Diagnose planning directory health and optionally repair issues |
 | `/gsd:help` | Show available GSD commands and usage guide |
 | `/gsd:insert-phase` | Insert urgent work as decimal phase (e.g., 72.1) between existing phases |

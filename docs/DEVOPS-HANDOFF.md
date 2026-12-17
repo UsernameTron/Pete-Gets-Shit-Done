@@ -43,7 +43,7 @@ The installer (`bin/install.js`, a thin orchestrator over per-concern and per-ru
 
 | Component | Destination | Contents |
 |-----------|-------------|----------|
-| Commands | `~/.claude/get-shit-done/commands/` | 68 GSD slash commands |
+| Commands | `~/.claude/get-shit-done/commands/` | 71 GSD slash commands |
 | Agents | `~/.claude/get-shit-done/agents/` | 17 specialized agent definitions |
 | Hooks | `~/.claude/get-shit-done/hooks/` | 7 execution hooks (bundled JS) |
 | Workflows | `~/.claude/get-shit-done/workflows/` | Orchestration templates |

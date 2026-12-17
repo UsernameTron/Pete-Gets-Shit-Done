@@ -820,7 +820,7 @@ At milestone completion, GSD offers squash merge (recommended) or merge with his
 get-shit-done/
 ├── bin/install.js              # Multi-runtime installer entry point
 ├── bin/lib/                    # Installer modules (runtimes/, converters/, install-core)
-├── commands/gsd/               # 68 GSD slash commands
+├── commands/gsd/               # 71 GSD slash commands
 ├── agents/                     # 17 specialized agents
 ├── hooks/                      # 7 runtime hooks
 ├── get-shit-done/              # Core skill (templates, workflows, references)

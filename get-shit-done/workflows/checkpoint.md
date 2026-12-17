@@ -46,22 +46,20 @@ node -e "
 
 **Option B — with context_note override:**
 ```bash
-CONTEXT_NOTE="[user provided text]"
-node -e "
+CONTEXT_NOTE="[user provided text]" node -e "
   const { writeCheckpoint } = require('$HOME/.claude/get-shit-done/bin/lib/checkpoint.cjs');
   const result = writeCheckpoint('.planning', { context_note: process.env.CONTEXT_NOTE });
   console.log(JSON.stringify(result, null, 2));
-" CONTEXT_NOTE="$CONTEXT_NOTE"
+"
 ```
 
 **Option C — with next_action override:**
 ```bash
-NEXT_ACTION="[user provided action]"
-node -e "
+NEXT_ACTION="[user provided action]" node -e "
   const { writeCheckpoint } = require('$HOME/.claude/get-shit-done/bin/lib/checkpoint.cjs');
   const result = writeCheckpoint('.planning', { next_action: process.env.NEXT_ACTION });
   console.log(JSON.stringify(result, null, 2));
-" NEXT_ACTION="$NEXT_ACTION"
+"
 ```
 
 **Option D — with multiple overrides:**

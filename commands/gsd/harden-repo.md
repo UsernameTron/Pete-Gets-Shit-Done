@@ -5,7 +5,11 @@ description: |
   Compares current settings against GSD's standard policy and reports gaps. Use --fix to
   apply the policy, --dry-run to preview the payload. Use when setting up a new repo,
   after changing branch protection in the UI, or as a periodic governance check.
-user-invocable: true
+argument-hint: "[--fix] [--dry-run] [--branch <name>]"
+allowed-tools:
+  - Read
+  - Bash
+  - AskUserQuestion
 ---
 
 # /gsd:harden-repo
@@ -44,7 +48,7 @@ Audit GitHub branch protection settings against GSD's standard policy. Optionall
 
 ## Instructions
 
-Route to: `@get-shit-done/workflows/harden-repo.md`
+Route to: @~/.claude/get-shit-done/workflows/harden-repo.md
 
 Parse `$ARGUMENTS` for:
 - `--fix` flag: apply the standard policy (requires confirmation)

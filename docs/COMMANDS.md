@@ -470,6 +470,33 @@ Save context handoff when stopping mid-phase.
 /gsd:pause-work                     # Creates continue-here.md
 ```
 
+### `/gsd:checkpoint`
+
+Save session state to `.planning/CHECKPOINT.json` so the next session can resume from it.
+
+```bash
+/gsd:checkpoint                     # Capture current state
+/gsd:checkpoint Finished plan 2     # Add a note
+```
+
+### `/gsd:daily`
+
+Morning dashboard: milestone, phase, plan progress, git state, warnings, and the next command. Read-only.
+
+```bash
+/gsd:daily                          # Start-of-session briefing
+```
+
+### `/gsd:harden-repo`
+
+Audit GitHub branch protection against the standard policy; `--fix` applies it after confirmation. Requires an authenticated `gh` command.
+
+```bash
+/gsd:harden-repo                    # Audit only
+/gsd:harden-repo --fix --dry-run    # Preview the change
+/gsd:harden-repo --fix              # Apply after confirmation
+```
+
 ### `/gsd:manager`
 
 Interactive command center for managing multiple phases from one terminal.
