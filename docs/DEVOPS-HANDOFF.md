@@ -285,7 +285,7 @@ Agent definitions are in `agents/*.md` with YAML frontmatter specifying name, de
 | `model-profiles.cjs` | Layer 0 | Static agent→model profile data and helpers |
 | `history.cjs` | Layer 2 (imports `core.cjs`) | Execution history: `recordExecution()`, `queryHistory()`, `detectPatterns()`, `pruneHistory()` |
 
-History is stored as JSONL at `.planning/history/executions.jsonl`. Each line is a JSON record with fields: `timestamp`, `phase`, `plan`, `agent`, `model_used`, `duration_ms`, `outcome` (pass/fail/partial), `error_code`, `files_changed`.
+History is read from JSONL at `.planning/history/executions.jsonl`. Nothing records it today: `recordExecution()` has no caller. Each line is a JSON record with fields: `timestamp`, `phase`, `plan`, `agent`, `model_used`, `duration_ms`, `outcome` (pass/fail/partial), `error_code`, `files_changed`.
 
 Rotation policy: when the file exceeds 1,000 records, auto-rotates to keep the latest 500. Manual pruning available via `gsd-tools history prune [--keep N]`.
 
