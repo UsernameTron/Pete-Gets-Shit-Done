@@ -53,13 +53,18 @@ function mergeGovernanceJson(settingsPath, governanceJsonPath, label) {
   const recordPath = path.join(path.dirname(settingsPath), HOOK_RECORD);
   const hasRecord = fs.existsSync(recordPath);
   const installed = new Set(hasRecord ? JSON.parse(fs.readFileSync(recordPath, 'utf8')).installed || [] : []);
-  // ponytail: an install from before this record existed is recognised by any
-  // stock template hook still in settings; it is then treated as having every
-  // current template hook, so a hook new in this template is not added until
-  // the user adds it (the skip message says so).
-  const isUnrecordedInstall = !hasRecord && Object.entries(governance.hooks || {}).some(([event, entries]) =>
+  // Is any template hook still in settings exactly as installed? If none is
+  // (settings reset or replaced), the record is stale and this is a fresh
+  // install: every template hook is added again.
+  const stockHookPresent = Object.entries(governance.hooks || {}).some(([event, entries]) =>
     entries.some(entry => (entry.hooks || []).some(h => h.command && isHookRegistered(settings, event, h.command)))
   );
+  if (!stockHookPresent) installed.clear();
+  // ponytail: an install from before this record existed is recognised by a
+  // stock hook still in settings; it is then treated as having every current
+  // template hook, so one new in this template is not added. Each skipped hook
+  // gets a warning that its protection is not active.
+  const isUnrecordedInstall = !hasRecord && stockHookPresent;
 
   // Merge hooks — add new event arrays, append to existing
   if (governance.hooks) {
@@ -77,7 +82,10 @@ function mergeGovernanceJson(settingsPath, governanceJsonPath, label) {
           const hookName = commands[0] ? path.basename(commands[0].replace(/"/g, '')) : 'unknown';
           console.log(`  ${yellow}⚠${reset}  Hook already registered for ${event}: ${hookName} — skipping (write-once)`);
         } else if (installed.has(key) || isUnrecordedInstall) {
-          console.log(`  ${dim}  ${event} governance hook was edited or removed in settings.json, so it is left as you have it. To restore it, copy it from ${governanceJsonPath}${reset}`);
+          const summary = (entry.hooks || []).map(h => h.command || h.prompt || '').join(' ').replace(/\s+/g, ' ').slice(0, 70);
+          console.log(`  ${yellow}⚠${reset}  ${event} governance hook not active: edited or removed in settings.json, so it was not re-added.`);
+          console.log(`     ${dim}${summary}...${reset}`);
+          console.log(`     ${dim}To restore it, copy it from ${governanceJsonPath}${reset}`);
         } else {
           settings.hooks[event].push(entry);
           changed = true;
