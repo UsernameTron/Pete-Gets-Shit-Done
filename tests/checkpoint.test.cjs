@@ -52,6 +52,24 @@ describe('writeCheckpoint', () => {
     assert.ok('context_note' in result, 'must have context_note field');
   });
 
+  test('phase comes from a "phase-NN" body line, not from milestone_name', () => {
+    fs.writeFileSync(path.join(planDir, 'STATE.md'), [
+      '---', 'milestone: v3.1', 'milestone_name: CONDUCTOR', '---', '',
+      'Phase: phase-01 \u2014 Contracts & Local Lane (v2) \u2014 PHASE_PLANNED. Plans elsewhere.', '',
+    ].join('\n'));
+    const result = writeCheckpoint(planDir);
+    assert.strictEqual(result.milestone, 'v3.1');
+    assert.strictEqual(result.phase, 1);
+    assert.strictEqual(result.phase_name, 'Contracts & Local Lane (v2)');
+  });
+
+  test('"Phase: 52 - name" body line with an em dash still parses', () => {
+    fs.writeFileSync(path.join(planDir, 'STATE.md'), '---\nmilestone: v2\n---\n\nPhase: 52 \u2014 checkpoint-engine\n');
+    const result = writeCheckpoint(planDir);
+    assert.strictEqual(result.phase, 52);
+    assert.strictEqual(result.phase_name, 'checkpoint-engine');
+  });
+
   test('Test 2: returns checkpoint object (not just writes file)', () => {
     const result = writeCheckpoint(planDir);
     assert.ok(result !== null && typeof result === 'object', 'must return an object');

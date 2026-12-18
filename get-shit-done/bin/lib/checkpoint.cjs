@@ -76,18 +76,18 @@ function parseStateMd(planningDir) {
   const fm = extractFrontmatter(content);
 
   const milestone = fm.milestone || '';
-  const phase = fm.phase || 0;
+  let phase = fm.phase || 0;
 
-  // Try to extract phase_name from frontmatter (milestone_name or phase_name)
-  // or from body text matching "Phase: 52 — checkpoint-engine"
-  let phase_name = fm.phase_name || fm.milestone_name || '';
+  // phase_name comes from frontmatter or the body line, never from
+  // milestone_name: that names the milestone, not the phase.
+  let phase_name = fm.phase_name || '';
 
-  if (!phase_name) {
-    // Try body: "Phase: 52 — checkpoint-engine" or "Current focus: Phase 52 — checkpoint-engine"
-    const phaseLineMatch = content.match(/[Pp]hase[:\s]+\d+\s*[-—]\s*(.+)/);
-    if (phaseLineMatch) {
-      phase_name = phaseLineMatch[1].trim();
-    }
+  // Body: "Phase: 52 <dash> checkpoint-engine" or "Phase: phase-01 <dash> Contracts <dash> PHASE_PLANNED",
+  // where <dash> is "-" or an em dash; the name ends at the next dash, so a trailing status is dropped
+  const phaseLineMatch = content.match(/[Pp]hase[:\s]+(?:phase-)?(\d+)\s*[-\u2014]\s*(.+?)(?:\s+[-\u2014]\s+|$)/m);
+  if (phaseLineMatch) {
+    if (!phase) phase = parseInt(phaseLineMatch[1], 10);
+    if (!phase_name) phase_name = phaseLineMatch[2].trim();
   }
 
   return { milestone, phase, phase_name };
