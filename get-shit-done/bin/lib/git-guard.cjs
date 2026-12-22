@@ -179,34 +179,47 @@ function gitInvocations(text, cwd, depth = 0) {
 
 // The guard runs git before the user has approved anything, possibly in a
 // repository it was just pointed at. Nothing that repository's config names
-// may run: no fsmonitor program, no hooks, no filter drivers, and no bare
-// repository found by accident.
-const SAFE_GIT = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'safe.bareRepository=explicit'];
+// may run: no fsmonitor program, no hooks, no filter drivers, and no look
+// inside submodule work trees (their config is not covered here).
+const SAFE_GIT = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'diff.ignoreSubmodules=dirty'];
 
-function spawnGit(inv, args) {
+function spawnGit(inv, args, config = {}) {
   return spawnSync('git', [...inv.dirOptions, ...SAFE_GIT, ...args], {
     cwd: inv.dir, encoding: 'utf8', timeout: 10000, maxBuffer: 64 * 1024 * 1024,
-    stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, ...inv.env, GIT_OPTIONAL_LOCKS: '0', GIT_EDITOR: 'false' },
+    stdio: ['ignore', 'pipe', 'ignore'],
+    env: { ...process.env, ...inv.env, ...config, GIT_OPTIONAL_LOCKS: '0', GIT_EDITOR: 'false' },
   });
 }
 
-// -c overrides that switch off every filter driver the repository configures.
-// Reading config runs nothing. ponytail: with the drivers off, a filtered file
-// whose stat data is stale (an LFS file just touched) can read as modified to
-// the push guard; refresh the index (`git status`) and push again.
+// Config overrides that switch off every filter driver the repository
+// configures. They go through GIT_CONFIG_KEY_n / GIT_CONFIG_VALUE_n, which
+// keep key and value apart, so a driver named `a=b` cannot be misread as it
+// would be in `-c key=value`. Reading config runs nothing. ponytail: with the
+// drivers off, a filtered file whose stat data is stale (an LFS file just
+// touched) can read as modified to the push guard; refresh the index
+// (`git status`) and push again.
 function filterOverrides(inv) {
   if (!inv.filterOverrides) {
     const listed = spawnGit(inv, ['config', '--name-only', '-z', '--get-regexp', '^filter\\..*\\.(clean|smudge|process)$']);
     const drivers = new Set((listed.stdout || '').split('\0').filter(Boolean)
       .map(key => key.slice('filter.'.length, key.lastIndexOf('.'))));
-    inv.filterOverrides = [...drivers].flatMap(d => ['clean=', 'smudge=', 'process=', 'required=false']
-      .flatMap(setting => ['-c', `filter.${d}.${setting}`]));
+    const config = {};
+    let n = 0;
+    for (const d of drivers) {
+      for (const [setting, value] of [['clean', ''], ['smudge', ''], ['process', ''], ['required', 'false']]) {
+        config[`GIT_CONFIG_KEY_${n}`] = `filter.${d}.${setting}`;
+        config[`GIT_CONFIG_VALUE_${n}`] = value;
+        n++;
+      }
+    }
+    if (n > 0) config.GIT_CONFIG_COUNT = String(n);
+    inv.filterOverrides = config;
   }
   return inv.filterOverrides;
 }
 
 function git(inv, args) {
-  const result = spawnGit(inv, [...filterOverrides(inv), ...args]);
+  const result = spawnGit(inv, args, filterOverrides(inv));
   return { ok: result.status === 0, status: result.status, out: result.stdout || '' };
 }
 
@@ -321,7 +334,7 @@ const CHECKS = {
   'push-clean': {
     sub: 'push',
     run(inv) {
-      const dirty = git(inv, ['status', '--porcelain']).out.split('\n').filter(Boolean).length;
+      const dirty = git(inv, ['status', '--porcelain', '--ignore-submodules=dirty']).out.split('\n').filter(Boolean).length;
       return dirty > 0 ? block(`${dirty} uncommitted files. Commit before pushing.`) : null;
     },
   },

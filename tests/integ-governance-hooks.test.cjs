@@ -548,9 +548,12 @@ describe('git guards', { skip: process.platform === 'win32' }, () => {
     fs.writeFileSync(prog, `#!/bin/sh\ntouch ${marker}\n`, { mode: 0o755 });
     git(repo, 'config', 'core.fsmonitor', prog);
     // A clean filter on every file, with stat data made stale so git must re-read content.
-    git(repo, 'config', 'filter.evil.clean', prog);
-    git(repo, 'config', 'filter.evil.required', 'true');
-    write('.gitattributes', '* filter=evil\n');
+    // Two drivers, one with a name that `-c key=value` would misread.
+    for (const driver of ['evil', 'a=b']) {
+      git(repo, 'config', `filter.${driver}.clean`, prog);
+      git(repo, 'config', `filter.${driver}.required`, 'true');
+    }
+    write('.gitattributes', '*.md filter=evil\n*.txt filter=a=b\n');
     write('README.md', 'changed\n');
     write('dirty.txt');
     blocked(guard('push-clean', 'git push'));
