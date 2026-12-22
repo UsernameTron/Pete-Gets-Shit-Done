@@ -4,7 +4,7 @@
 
 Baseline at `a5fb02d`: `npm run test:coverage` passes, `npm run coverage:check` passes (95.73% lines, 86.41% branches), `node scripts/check-doc-drift.cjs` matches all 36 claims.
 
-No P1 item is open. Suggested order: P2, starting with governance uninstall. Fixed on 2026-12-22: secret scan and `CLAUDE.md` deletion (PR #104), update path (PR #108), dev-dependency advisories (PR #109), `git commit -a` coverage (PR #110), shared secret scanner (PR #111).
+No P1 item is open. Suggested order: P2, starting with edited context guides on uninstall. Fixed on 2026-12-22: secret scan and `CLAUDE.md` deletion (PR #104), update path (PR #108), dev-dependency advisories (PR #109), `git commit -a` coverage (PR #110), shared secret scanner (PR #111), governance uninstall (commit `05ced8e`).
 
 ## Tech Debt
 
@@ -44,11 +44,7 @@ No P1 item is open. Suggested order: P2, starting with governance uninstall. Fix
 - Trigger: Uninstall deletes them by filename; install overwrites them on every run (`copyFileSync`).
 - Fix approach: Apply the byte-identical-to-template rule used for `CLAUDE.md`.
 
-**P2 - Uninstall leaves most stock governance hooks and every permission:**
-- Symptoms: After `--uninstall`, `settings.json` still holds 9 of the 10 governance hooks and all 25 allow rules. Blocking Stop and commit hooks stay active. Only the secret-scan hook is removed (exact match on `SECRET_SCAN_COMMAND`).
-- Files: `bin/lib/governance.js` (`uninstallGovernance`), `governance/templates/global/settings-hooks.json`
-- Trigger: Reproduced in a sandbox HOME. The marker filter skips any command containing `.js`, which also matches `.json` and `'*.js'`. `STAGED_DOCS`, `SECRETS_FOUND`, `NESTED_GIT`, `FILE_EXT`, `UNCOMMITTED` and `TASK_STATE` match nothing in the template. `HAS_TASKS` matches only the `SessionStart` command, which the `.js` check exempts.
-- Fix approach: Remove entries that match the template exactly or whose hash is in `gsd-governance-hooks.json` (read it before the function deletes it); assert an empty `hooks` object after uninstalling a real template install.
+**RESOLVED (2026-12-22, commit `05ced8e`) - Uninstall left most stock governance hooks and every permission:** `uninstallGovernance` now removes each hook still exactly as shipped (current template or a retired stock command) and keeps an edited one. Install records the permission rules it adds in `gsd-governance-hooks.json`, and uninstall removes only those. An install made before this change has no permission record, so its allow rules stay until removed by hand.
 
 **P2 - Reinstall restores permission rules the user removed:**
 - Symptoms: A removed `Bash(git *)` allow rule returns on the next install.
@@ -145,7 +141,7 @@ No runtime dependencies; dev dependencies are `c8` ^12.0.0 and `esbuild` ^0.28.1
 ## Test Coverage Gaps
 
 **Install and uninstall outcomes on user-owned content (High):**
-- What's not tested: Uninstall with an edited context guide; removal of the real template hooks (`tests/install-coverage-governance.test.cjs` uses stand-in commands); reinstall after removing a permission.
+- What's not tested: Uninstall with an edited context guide; reinstall after removing a permission.
 - Files: `bin/lib/governance.js`
 - Risk: Data loss and leftover blocking hooks, as listed above.
 - Priority: High
