@@ -8,7 +8,8 @@
 <br>
 
 ```bash
-npx get-shit-done-cc@latest
+# from your GSD clone
+node bin/install.js
 ```
 
 **Works on Mac, Windows, and Linux.**
@@ -90,7 +91,8 @@ The execution engine handles **how** your code gets built. The governance framew
 ## Getting Started
 
 ```bash
-npx get-shit-done-cc@latest
+# from your GSD clone
+node bin/install.js
 ```
 
 The installer prompts you to choose:
@@ -114,7 +116,8 @@ Verify with:
 GSD evolves fast. Update periodically:
 
 ```bash
-npx get-shit-done-cc@latest
+# from your GSD clone (or run /gsd:update)
+git pull --ff-only && node bin/install.js --claude --global
 ```
 
 <details>
@@ -907,7 +910,8 @@ Validates CLAUDE.md, hooks, permissions, context docs, and environment variables
 
 **Updating to the latest version?**
 ```bash
-npx get-shit-done-cc@latest
+# from your GSD clone (or run /gsd:update)
+git pull --ff-only && node bin/install.js --claude --global
 ```
 
 **Using Docker or containerized environments?**

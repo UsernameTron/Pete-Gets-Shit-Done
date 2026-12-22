@@ -17,8 +17,10 @@ Display the complete GSD command reference. Output ONLY the reference content. D
 
 GSD evolves fast. Update periodically:
 
+Run `/gsd:update`, or from your GSD clone:
+
 ```bash
-npx get-shit-done-cc@latest
+git pull --ff-only && node bin/install.js --claude --global
 ```
 
 ## Core Workflow
@@ -460,13 +462,12 @@ Usage: `/gsd:cleanup`
 Show this command reference.
 
 **`/gsd:update`**
-Update GSD to latest version with changelog preview.
+Update GSD from your local clone with changelog preview.
 
-- Shows installed vs latest version comparison
+- Shows installed vs clone version comparison
 - Displays changelog entries for versions you've missed
 - Highlights breaking changes
 - Confirms before running install
-- Better than raw `npx get-shit-done-cc`
 
 Usage: `/gsd:update`
 
