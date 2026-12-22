@@ -40,7 +40,7 @@ const RETIRED_HOOK_COMMANDS = {
   // on a line that already named a key slipped through; scan added lines instead.
   "INPUT=$(cat); if echo \"$INPUT\" | grep -q 'git commit'; then SECRETS=$(git diff --cached --diff-filter=ACM -S 'sk-ant-\\|sk-proj-\\|ghp_\\|hf_\\|api_key\\|API_KEY\\|PRIVATE_KEY\\|SECRET_KEY\\|password' 2>/dev/null | head -5); if [ -n \"$SECRETS\" ]; then echo '{\"decision\":\"block\",\"reason\":\"BLOCKED: Possible secrets/API keys detected in staged files.\"}' >&2; exit 2; fi; fi":
     (cmd) => cmd.replace("--diff-filter=ACM -S 'sk-ant-\\|sk-proj-\\|ghp_\\|hf_\\|api_key\\|API_KEY\\|PRIVATE_KEY\\|SECRET_KEY\\|password' 2>/dev/null",
-      "--no-renames --no-ext-diff --no-textconv --text -U0 --no-color 2>/dev/null | LC_ALL=C tr '\\000' ' ' | LC_ALL=C awk '/^diff --git /{h=1;next} /^@@ /{h=0;next} !h && /^[+]/' | grep -aE 'sk-ant-|sk-proj-|ghp_|hf_|api_key|API_KEY|PRIVATE_KEY|SECRET_KEY|password'"),
+      "--no-renames --no-ext-diff --no-textconv --text -U0 --no-color 2>/dev/null | LC_ALL=C tr -d '\\000' | LC_ALL=C awk '/^diff --git /{h=1;next} /^@@ /{h=0;next} !h && /^[+]/' | LC_ALL=C grep -aE 'sk-ant-|sk-proj-|ghp_|hf_|api_key|API_KEY|PRIVATE_KEY|SECRET_KEY|password'"),
 };
 
 // Upgrade retired stock commands in settings to their fixed form.

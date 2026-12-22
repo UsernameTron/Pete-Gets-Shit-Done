@@ -31,8 +31,9 @@ const RETIRED = "INPUT=$(cat); if echo \"$INPUT\" | grep -q 'git commit'; then S
 describe('governance secret-scan hook', { skip: IS_WINDOWS }, () => {
   let repo;
   const command = secretScanCommand(JSON.parse(fs.readFileSync(TEMPLATE, 'utf8')));
-  const run = (cmd) => spawnSync('sh', ['-c', cmd], {
+  const run = (cmd, env = process.env) => spawnSync('sh', ['-c', cmd], {
     cwd: repo,
+    env,
     input: JSON.stringify({ tool_input: { command: 'git commit -m x' } }),
     encoding: 'utf8',
   });
@@ -100,6 +101,18 @@ describe('governance secret-scan hook', { skip: IS_WINDOWS }, () => {
     fs.writeFileSync(path.join(repo, 'blob.bin'), Buffer.from('x\0password=hunter2\n', 'binary'));
     execFileSync('git', ['add', '.'], { cwd: repo });
     assert.equal(run(command).status, 2);
+  });
+
+  test('blocks a secret in a UTF-16LE file', () => {
+    fs.writeFileSync(path.join(repo, 'wide.txt'), Buffer.from('password=hunter2\n', 'utf16le'));
+    execFileSync('git', ['add', '.'], { cwd: repo });
+    assert.equal(run(command).status, 2);
+  });
+
+  test('blocks a secret after an invalid UTF-8 byte under a UTF-8 locale', () => {
+    fs.writeFileSync(path.join(repo, 'odd.txt'), Buffer.concat([Buffer.from([0xff]), Buffer.from('password=hunter2\n')]));
+    execFileSync('git', ['add', '.'], { cwd: repo });
+    assert.equal(run(command, { ...process.env, LC_ALL: 'en_US.UTF-8', LANG: 'en_US.UTF-8' }).status, 2);
   });
 
   test('allows a commit with no secrets staged', () => {
