@@ -446,7 +446,7 @@ describe('git guards', { skip: process.platform === 'win32' }, () => {
   it('guards a git command on a later line of the tool call (JSON-escaped newline)', () => {
     setup();
     assert.match(blocked(guard('branch', 'echo start\ngit commit -m x')), /main\/master/);
-    assert.match(blocked(guard('branch', 'true\tgit commit -m x'.replace('\t', '\n\t'))), /main\/master/);
+    assert.match(blocked(guard('branch', 'true\n\tgit commit -m x')), /main\/master/);
   });
 
   it('guards git behind wrappers, in substitutions inside double quotes, and after a subshell cd', () => {
