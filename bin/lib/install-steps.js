@@ -226,6 +226,15 @@ function installMetadataFiles(ctx) {
   } else {
     ctx.failures.push('SOURCE');
   }
+
+  // Record the commit too: the fork's version number rarely changes, so the
+  // update check compares commits. Not a git clone (or no git): skip it.
+  try {
+    const commit = require('child_process')
+      .execFileSync('git', ['-C', sourceDir, 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+      .trim();
+    if (commit) fs.writeFileSync(path.join(ctx.targetDir, 'get-shit-done', 'SOURCE_COMMIT'), commit);
+  } catch (e) {}
 }
 
 /**

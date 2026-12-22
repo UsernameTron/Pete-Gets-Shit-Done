@@ -126,20 +126,30 @@ elif [ -n "$CONFIG_DIR" ]; then
   SOURCE_DIR="$(cat "$CONFIG_DIR/get-shit-done/SOURCE" 2>/dev/null)"
 fi
 
+# Trust only an absolute local path. A project-local SOURCE is a file a cloned
+# repo can ship, so a relative path or a network share is rejected.
+case "$SOURCE_DIR" in
+  //*|\\\\*) SOURCE_DIR="" ;;
+  /*) ;;
+  *) SOURCE_DIR="" ;;
+esac
+
 echo "$INSTALLED_VERSION"
 echo "$INSTALL_SCOPE"
 echo "$TARGET_RUNTIME"
 echo "$SOURCE_DIR"
+cat "$CONFIG_DIR/get-shit-done/SOURCE_COMMIT" 2>/dev/null || echo "unknown"
 ```
 
 Parse output:
 - Line 1 = installed version (`0.0.0` means unknown version)
 - Line 2 = install scope (`LOCAL`, `GLOBAL`, or `UNKNOWN`)
 - Line 3 = target runtime (`claude`, `opencode`, `gemini`, or `codex`)
-- Line 4 = source clone path (empty if not recorded)
+- Line 4 = source clone path (empty if not recorded, relative, or a network share)
+- Line 5 = commit the install was made from (`unknown` if not recorded)
 - If scope is `UNKNOWN`, proceed to install step using `--claude --global` fallback.
 
-Shell variables do not carry across bash blocks: set `SOURCE_DIR` and `TARGET_RUNTIME` from this output at the top of each later block.
+Shell variables do not carry across bash blocks: set `SOURCE_DIR`, `TARGET_RUNTIME` and `INSTALLED_COMMIT` from this output at the top of each later block.
 
 If multiple runtime installs are detected and the invoking runtime cannot be determined from execution_context, ask the user which runtime to update before running install.
 
@@ -167,8 +177,12 @@ else
   git -C "$SOURCE_DIR" fetch --quiet || echo "WARNING: fetch failed (offline?), using local clone state" >&2
   { git -C "$SOURCE_DIR" show '@{u}:package.json' 2>/dev/null || cat "$SOURCE_DIR/package.json"; } \
     | node -e 'console.log(JSON.parse(require("fs").readFileSync(0,"utf8")).version)'
+  git -C "$SOURCE_DIR" rev-parse '@{u}' 2>/dev/null || git -C "$SOURCE_DIR" rev-parse HEAD
+  git -C "$SOURCE_DIR" remote get-url origin 2>/dev/null || echo "no remote"
 fi
 ```
+
+Parse output: line 1 = clone version, line 2 = clone commit (its upstream branch if it has one, else its HEAD), line 3 = the clone's `origin` URL.
 
 **If the output is `SOURCE_UNKNOWN`:**
 ```
@@ -182,19 +196,23 @@ Exit.
 <step name="compare_versions">
 Compare installed vs clone:
 
-**If installed == clone:**
+Compare commits first: this fork's version number rarely changes, so a version match alone does not mean the install is current.
+
+**If the installed commit equals the clone commit:**
 ```
 ## GSD Update
 
-**Installed:** X.Y.Z
-**Clone:** X.Y.Z
+**Installed:** X.Y.Z (abc1234)
+**Clone:** X.Y.Z (abc1234)
 
-You're already on the clone's version.
+You're already on the clone's latest commit.
 ```
 
 Exit.
 
-**If installed > clone:**
+**If the installed commit is `unknown`** (install predates commit tracking): treat it as an update, since there is no way to tell. A reinstall is harmless.
+
+**If the installed version is greater than the clone version:**
 ```
 ## GSD Update
 
@@ -210,18 +228,23 @@ Exit.
 <step name="show_changes_and_confirm">
 **If update available**, fetch and show what's new BEFORE updating:
 
-1. Read the changelog from the clone:
+1. List the commits the update brings in (skip if the installed commit is `unknown`):
+   ```bash
+   git -C "$SOURCE_DIR" log --oneline "$INSTALLED_COMMIT..$CLONE_COMMIT"
+   ```
+2. If the versions differ, read the changelog from the clone and extract the entries between them:
    ```bash
    git -C "$SOURCE_DIR" show '@{u}:CHANGELOG.md' 2>/dev/null || cat "$SOURCE_DIR/CHANGELOG.md"
    ```
-2. Extract entries between installed and clone versions
-3. Display preview and ask for confirmation:
+3. Display preview and ask for confirmation. Always show the clone path and its `origin` URL: the installer in that directory is about to run, so the user must be able to see it is their clone.
 
 ```
 ## GSD Update Available
 
-**Installed:** 1.5.10
-**Clone:** 1.5.15
+**Installed:** 1.5.10 (abc1234)
+**Clone:** 1.5.15 (def5678)
+**Source clone:** /path/to/clone
+**Remote:** https://github.com/owner/repo.git
 
 ### What's New
 ────────────────────────────────────────────────────────────
@@ -326,6 +349,8 @@ Format completion message (changelog was already shown in confirmation step):
 
 Full changelog: $SOURCE_DIR/CHANGELOG.md
 ```
+
+If this machine removes or quarantines GSD commands after install (for example with an estate-slim `reapply-slim.sh`), remind the user to run that step again: the installer restores every command.
 </step>
 
 
@@ -347,9 +372,10 @@ Run /gsd:reapply-patches to merge your modifications into the new version.
 
 <success_criteria>
 - [ ] Installed version read correctly
-- [ ] Clone version read from the recorded SOURCE
+- [ ] Clone version and commit read from the recorded SOURCE (absolute local path only)
+- [ ] Clone path and remote shown in the confirmation
 - [ ] No package registry commands invoked
-- [ ] Update skipped if already current
+- [ ] Update skipped only if the installed commit matches the clone commit
 - [ ] Changelog read from the clone and displayed BEFORE update
 - [ ] Clean install warning shown
 - [ ] User confirmation obtained

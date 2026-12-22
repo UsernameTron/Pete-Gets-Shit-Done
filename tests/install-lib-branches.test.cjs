@@ -396,6 +396,8 @@ describe('install-steps installPayload', () => {
     assert.strictEqual(fs.readFileSync(path.join(ctx.targetDir, 'lib', 'injection-patterns.json'), 'utf8'), '[]');
     assert.strictEqual(fs.readFileSync(path.join(ctx.targetDir, 'get-shit-done', 'VERSION'), 'utf8'), require('../package.json').version);
     assert.strictEqual(fs.readFileSync(path.join(ctx.targetDir, 'get-shit-done', 'SOURCE'), 'utf8'), path.resolve(__dirname, '..'));
+    assert.strictEqual(fs.readFileSync(path.join(ctx.targetDir, 'get-shit-done', 'SOURCE_COMMIT'), 'utf8'),
+      require('child_process').execFileSync('git', ['-C', path.resolve(__dirname, '..'), 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim());
     assert.ok(cap.out.some(l => l.includes('Wrote file manifest')));
   });
 

@@ -69,6 +69,47 @@ describe('gsd-check-update hook', () => {
     assert.strictEqual(cache.update_available, true);
   });
 
+  it('ignores a relative SOURCE path', () => {
+    const tmpDir = makeInstall();
+    fs.mkdirSync(path.join(tmpDir, 'evil'));
+    fs.writeFileSync(path.join(tmpDir, 'evil', 'package.json'), JSON.stringify({ version: '9.9.9' }));
+    fs.writeFileSync(path.join(tmpDir, 'get-shit-done', 'SOURCE'), 'evil\n');
+
+    const cache = runUpdateCheck(tmpDir);
+    assert.strictEqual(cache.source, 'unknown');
+    assert.strictEqual(cache.update_available, false);
+  });
+
+  it('ignores a network-share SOURCE path', () => {
+    const tmpDir = makeInstall();
+    fs.writeFileSync(path.join(tmpDir, 'get-shit-done', 'SOURCE'), '//attacker.example/share\n');
+
+    const cache = runUpdateCheck(tmpDir);
+    assert.strictEqual(cache.source, 'unknown');
+    assert.strictEqual(cache.update_available, false);
+  });
+
+  it('flags an update when the clone has moved past the installed commit at the same version', () => {
+    const tmpDir = makeInstall();
+    const clone = makeTmpDir();
+    const git = (...args) => execFileSync('git', ['-C', clone, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' }).trim();
+    fs.writeFileSync(path.join(clone, 'package.json'), JSON.stringify({ version: '1.0.0' }));
+    git('init', '-q');
+    git('add', '.');
+    git('commit', '-qm', 'one');
+    const first = git('rev-parse', 'HEAD');
+    fs.writeFileSync(path.join(tmpDir, 'get-shit-done', 'SOURCE'), clone);
+    fs.writeFileSync(path.join(tmpDir, 'get-shit-done', 'SOURCE_COMMIT'), first);
+
+    assert.strictEqual(runUpdateCheck(tmpDir).update_available, false, 'same commit, same version: current');
+
+    fs.rmSync(path.join(tmpDir, 'cache'), { recursive: true, force: true });
+    fs.writeFileSync(path.join(clone, 'new.txt'), 'x');
+    git('add', '.');
+    git('commit', '-qm', 'two');
+    assert.strictEqual(runUpdateCheck(tmpDir).update_available, true, 'new commit, same version: update');
+  });
+
   it('reports unknown and never runs npm when no clone is recorded', { skip: process.platform === 'win32' }, () => {
     const tmpDir = makeInstall();
     const bin = makeTmpDir();
