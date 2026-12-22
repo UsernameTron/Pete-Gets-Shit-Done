@@ -231,7 +231,7 @@ function installMetadataFiles(ctx) {
   // update check compares commits. Not a git clone (or no git): skip it.
   try {
     const commit = require('child_process')
-      .execFileSync('git', ['-C', sourceDir, 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+      .execFileSync('git', ['-C', sourceDir, 'rev-parse', 'HEAD'], { cwd: sourceDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
       .trim();
     if (commit) fs.writeFileSync(path.join(ctx.targetDir, 'get-shit-done', 'SOURCE_COMMIT'), commit);
   } catch (e) {}

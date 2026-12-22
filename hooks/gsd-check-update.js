@@ -104,7 +104,9 @@ const child = spawn(process.execPath, ['-e', `
       const clone = fs.readFileSync(path.join(gsdDir, 'SOURCE'), 'utf8').trim();
       // A project-local SOURCE is a file a cloned repo can ship, so accept
       // only an absolute local path: no relative paths, no network shares.
-      const isShare = clone.startsWith('//') || clone.startsWith(String.fromCharCode(92, 92));
+      // Two leading separators in any mix (//, two backslashes, or one of each) is a share.
+      const isSep = (c) => c === '/' || c === String.fromCharCode(92);
+      const isShare = isSep(clone[0]) && isSep(clone[1]);
       if (path.isAbsolute(clone) && !isShare) {
         pkgFile = path.join(clone, 'package.json');
         // Version numbers rarely change in a fork, so also compare the
@@ -112,7 +114,7 @@ const child = spawn(process.execPath, ['-e', `
         try {
           const installedCommit = fs.readFileSync(path.join(gsdDir, 'SOURCE_COMMIT'), 'utf8').trim();
           const head = require('child_process')
-            .execFileSync('git', ['-C', clone, 'rev-parse', 'HEAD'], { encoding: 'utf8', timeout: 5000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
+            .execFileSync('git', ['-C', clone, 'rev-parse', 'HEAD'], { cwd: path.dirname(process.execPath), encoding: 'utf8', timeout: 5000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
             .trim();
           commitChanged = Boolean(installedCommit) && Boolean(head) && installedCommit !== head;
         } catch (e) {}

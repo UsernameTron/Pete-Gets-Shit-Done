@@ -80,14 +80,28 @@ describe('gsd-check-update hook', () => {
     assert.strictEqual(cache.update_available, false);
   });
 
-  it('ignores a network-share SOURCE path', () => {
+  it('ignores a SOURCE with two leading slashes even when it resolves to a real clone', () => {
     const tmpDir = makeInstall();
-    fs.writeFileSync(path.join(tmpDir, 'get-shit-done', 'SOURCE'), '//attacker.example/share\n');
+    const clone = makeTmpDir();
+    fs.writeFileSync(path.join(clone, 'package.json'), JSON.stringify({ version: '9.9.9' }));
+    // On POSIX '//tmp/x' is the same directory as '/tmp/x', so only the guard stops this read
+    fs.writeFileSync(path.join(tmpDir, 'get-shit-done', 'SOURCE'), '/' + clone + '\n');
 
     const cache = runUpdateCheck(tmpDir);
     assert.strictEqual(cache.source, 'unknown');
     assert.strictEqual(cache.update_available, false);
   });
+
+  for (const share of ['\\\\attacker.example\\share', '/\\attacker.example/share', '\\/attacker.example/share']) {
+    it('ignores a network-share SOURCE path: ' + share, () => {
+      const tmpDir = makeInstall();
+      fs.writeFileSync(path.join(tmpDir, 'get-shit-done', 'SOURCE'), share + '\n');
+
+      const cache = runUpdateCheck(tmpDir);
+      assert.strictEqual(cache.source, 'unknown');
+      assert.strictEqual(cache.update_available, false);
+    });
+  }
 
   it('flags an update when the clone has moved past the installed commit at the same version', () => {
     const tmpDir = makeInstall();

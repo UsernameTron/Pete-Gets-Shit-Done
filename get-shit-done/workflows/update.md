@@ -129,7 +129,7 @@ fi
 # Trust only an absolute local path. A project-local SOURCE is a file a cloned
 # repo can ship, so a relative path or a network share is rejected.
 case "$SOURCE_DIR" in
-  //*|\\\\*) SOURCE_DIR="" ;;
+  //*|\\\\*|/\\*|\\/*) SOURCE_DIR="" ;;
   /*) ;;
   *) SOURCE_DIR="" ;;
 esac
