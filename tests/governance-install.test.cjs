@@ -366,7 +366,7 @@ describe('uninstallGovernance', () => {
 
     // Create a governance-style CLAUDE.md
     const claudeMdPath = path.join(tmpDir, 'CLAUDE.md');
-    fs.writeFileSync(claudeMdPath, '# Global Claude Code Configuration\n\ngsd commands here\n');
+    fs.copyFileSync(path.join(__dirname, '..', 'governance', 'templates', 'global', 'CLAUDE.md'), claudeMdPath);
 
     uninstallGovernance(claudeDir);
 

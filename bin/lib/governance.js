@@ -354,15 +354,19 @@ function uninstallGovernance(targetDir) {
 
   fs.rmSync(path.join(targetDir, HOOK_RECORD), { force: true });
 
-  // Remove governance CLAUDE.md if it looks like ours
+  // Remove governance CLAUDE.md only if it is byte-identical to the template.
+  // Install never overwrites a customized CLAUDE.md, so uninstall must never
+  // delete one either: a content signature matched user-edited global files.
+  const templatePath = path.join(__dirname, '..', '..', 'governance', 'templates', 'global', 'CLAUDE.md');
+  const template = fs.existsSync(templatePath) ? fs.readFileSync(templatePath) : null;
   for (const base of memoryBases) {
     const claudeMdPath = path.join(base, 'CLAUDE.md');
-    if (fs.existsSync(claudeMdPath)) {
-      const content = fs.readFileSync(claudeMdPath, 'utf8');
-      if (content.includes('Global Claude Code Configuration') && content.includes('gsd')) {
-        fs.unlinkSync(claudeMdPath);
-        console.log(`  ${green}✓${reset} Removed governance CLAUDE.md`);
-      }
+    if (!fs.existsSync(claudeMdPath)) continue;
+    if (template && fs.readFileSync(claudeMdPath).equals(template)) {
+      fs.unlinkSync(claudeMdPath);
+      console.log(`  ${green}✓${reset} Removed governance CLAUDE.md`);
+    } else {
+      console.log(`  ${yellow}⚠${reset}  Kept ${claudeMdPath} (differs from the governance template)`);
     }
   }
 
