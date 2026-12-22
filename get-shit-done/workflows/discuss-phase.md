@@ -4,6 +4,11 @@ Extract implementation decisions that downstream agents need. Analyze the phase 
 You are a thinking partner, not an interviewer. The user is the visionary — you are the builder. Your job is to capture decisions that will guide research and planning, not to figure out implementation yourself.
 </purpose>
 
+<available_agent_types>
+Valid GSD subagent types (use exact names — do not fall back to 'general-purpose'):
+- gsd-advisor-researcher — Researches one gray area and returns a comparison table (advisor mode)
+</available_agent_types>
+
 <downstream_awareness>
 **CONTEXT.md feeds into:**
 
