@@ -36,7 +36,7 @@
 - Section dividers use `// ─── Title ───...` comment rules (`core.cjs`, `gsd-tools.cjs`, tests).
 
 **Linting:**
-- No ESLint config and no `lint` script. Quality gates are the test suite (`npm test`), `npm run coverage:check`, `scripts/validate-doc-links.cjs`, `scripts/check-doc-drift.cjs`, the CI `governance` job (`.github/workflows/test.yml`) and the `security` job (`.github/workflows/security-scan.yml`: prompt-injection, base64 and secret scans over the PR diff).
+- No ESLint config and no `lint` script. Quality gates are the test suite (`npm test`), `npm run coverage:check`, `scripts/validate-doc-links.cjs`, `scripts/check-doc-drift.cjs`, the CI `governance` job (`.github/workflows/test.yml`) and the `security` job (`.github/workflows/security-scan.yml`: prompt-injection, base64 and secret scans over the PR diff, plus a check that no `coverage/` files are committed).
 
 ## Import Organization
 
@@ -64,7 +64,7 @@
 
 ## Logging
 
-- No logging framework. Diagnostics use `fs.writeSync(2, ...)` (stderr) and `fs.writeSync(1, ...)` (stdout) directly, not `console.log`, in lib code.
+- No logging framework. In `get-shit-done/bin/lib/`, write with `fs.writeSync(2, ...)` (stderr) and `fs.writeSync(1, ...)` (stdout), not `console.log` (`history.cjs` is the exception; do not copy it). Installer code in `bin/lib/` prints with `console.log`.
 - `debugLog(code, message, context)` in `core.cjs` prints `[GSD:CODE] message {json}` to stderr only when `GSD_DEBUG` is set.
 - Installer UI uses ANSI helpers from `bin/lib/colors.js`.
 - Cost tracking is JSONL via `hooks/gsd-cost-tracker.js`.

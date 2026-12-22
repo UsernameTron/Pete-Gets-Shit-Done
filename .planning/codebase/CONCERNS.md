@@ -2,9 +2,9 @@
 
 **Analysis Date:** 2026-12-22
 
-Baseline at `a5fb02d`: `npm run test:coverage` passes, `npm run coverage:check` passes (95.73% lines, 86.41% branches), `node scripts/check-doc-drift.cjs` matches all 36 claims.
+Verified against `8951c89` by reading the code. The test suite was not run for this audit. Branch figures come from the `coverage/coverage-final.json` present in the main checkout.
 
-No P1 item is open. Suggested order: P2, starting with edited context guides on uninstall. Fixed on 2026-12-22: secret scan and `CLAUDE.md` deletion (PR #104), update path (PR #108), dev-dependency advisories (PR #109), `git commit -a` coverage (PR #110), shared secret scanner (PR #111), governance uninstall (commit `05ced8e`).
+No P1 item is open. Suggested order is P2, starting with context guides on uninstall and `harden-repo --fix`.
 
 ## Tech Debt
 
@@ -16,12 +16,12 @@ No P1 item is open. Suggested order: P2, starting with edited context guides on 
 
 **P3 - Stray duplicate command file:**
 - Issue: `get-shit-done/commands/gsd/workstreams.md` is a near copy of `commands/gsd/workstreams.md`, missing the `workflow-exemption` comment.
-- Files: `get-shit-done/commands/gsd/workstreams.md`, `get-shit-done/workflows/ecosystem-map.md`
+- Files: `get-shit-done/commands/gsd/workstreams.md`, `get-shit-done/workflows/ecosystem-map.md` (line 27)
 - Impact: Two sources to edit; only `commands/gsd/` holds the registered slash commands.
 - Fix approach: Delete the copy after updating the directory-exists assertion in `tests/integ-plugin-ecosystem.test.cjs`, the `ecosystem-map.md` row and `docs/DEVOPS-HANDOFF.md`.
 
 **P3 - Stale project state:**
-- Issue: `.planning/STATE.md` (last activity 2026-07-17) says v3.1 CONDUCTOR phase-01 awaits execution. `tasks/todo.md` puts it on branch `gsd/v3.1-conductor` (unpushed); no such branch is listed by `git branch -a` in this clone. `CLAUDE.md` names a project root (`~/projects/...`) that does not exist on this machine.
+- Issue: `.planning/STATE.md` (last activity 2026-07-17) says v3.1 CONDUCTOR phase-01 awaits execution. `tasks/todo.md` puts it on branch `gsd/v3.1-conductor` (unpushed); `git branch -a` lists no such branch. `CLAUDE.md` names a project root (`/Users/cpconnor/projects/Pete-Gets-Shit-Done`) that does not exist on this machine.
 - Impact: Session-start commands route from outdated state.
 - Fix approach: Decide whether M06 is live or parked, record it, run `/gsd:sync-docs`.
 
@@ -32,31 +32,29 @@ No P1 item is open. Suggested order: P2, starting with edited context guides on 
 
 ## Known Bugs
 
-**RESOLVED (PR #104, #110, #111) - Governance secret scan:** The PreToolUse hook and the git pre-commit hook both run `gsd-tools secret-scan --staged` (`get-shit-done/bin/lib/secret-scan.cjs`), and a reinstall upgrades both earlier stock commands in place. The PreToolUse hook alone cannot see `git commit -a` or pathspec commits; `/gsd:harden-repo --hooks` adds that coverage, per repo and on request.
-
-**RESOLVED (PR #104) - Uninstall deleted a customized `CLAUDE.md`:** It deletes only a file byte-identical to the template.
-
-**RESOLVED (PR #108) - Update path installed upstream npm:** The installer records `get-shit-done/SOURCE` and `SOURCE_COMMIT`, and `hooks/gsd-check-update.js` and `get-shit-done/workflows/update.md` use only that clone.
-
 **P2 - Uninstall overwrites or deletes edited context guides:**
 - Symptoms: User edits to the six `context/*.md` guides are lost.
-- Files: `bin/lib/governance.js` (`installGovernance`, `uninstallGovernance`)
-- Trigger: Uninstall deletes them by filename; install overwrites them on every run (`copyFileSync`).
-- Fix approach: Apply the byte-identical-to-template rule used for `CLAUDE.md`.
-
-**RESOLVED (2026-12-22, commit `05ced8e`) - Uninstall left most stock governance hooks and every permission:** `uninstallGovernance` now removes each hook still exactly as shipped (current template or a retired stock command) and keeps an edited one. Install records the permission rules it adds in `gsd-governance-hooks.json`, and uninstall removes only those. An install made before this change has no permission record, so its allow rules stay until removed by hand.
+- Files: `bin/lib/governance.js` (lines 238-241 install, 408-420 uninstall)
+- Trigger: Install overwrites them on every run (`copyFileSync`). Uninstall deletes them by filename from both the config dir and its parent, so a global uninstall also deletes same-named files in `$HOME/context/`.
+- Fix approach: Apply the byte-identical-to-template rule used for `CLAUDE.md` (line 399).
 
 **P2 - Reinstall restores permission rules the user removed:**
 - Symptoms: A removed `Bash(git *)` allow rule returns on the next install.
-- Files: `bin/lib/governance.js` (`mergeGovernanceJson` permissions branch)
-- Trigger: Reproduced in a sandbox HOME (24 rules back to 25).
-- Fix approach: Record installed rules in `gsd-governance-hooks.json`, as hooks already are.
+- Files: `bin/lib/governance.js` (lines 153-168)
+- Trigger: The permissions branch appends any template rule missing from settings. The record of added rules is written but not consulted on install.
+- Fix approach: Skip rules already listed in `record.permissions` in `gsd-governance-hooks.json`, as hooks already are.
 
 **P2 - Stale-hook detection never fires:**
 - Symptoms: Outdated hooks are never reported in the statusline.
-- Files: `hooks/gsd-check-update.js`, `bin/lib/install-steps.js` (line 271)
+- Files: `hooks/gsd-check-update.js` (line 70), `bin/lib/install-steps.js` (line 271)
 - Trigger: The check scans `<config>/get-shit-done/hooks/`; hooks install to `<config>/hooks/`.
 - Fix approach: Scan `<config>/hooks/` and test against a real install layout.
+
+**P3 - Uninstall removes user hooks that share an entry with a GSD hook:**
+- Symptoms: A user command placed in the same matcher entry as a GSD hook disappears on uninstall.
+- Files: `bin/lib/uninstall-steps.js` (`removeHookEntries`, line 135)
+- Trigger: The whole entry is dropped when any of its hooks matches a marker.
+- Fix approach: Filter the matching hooks inside the entry and drop the entry only when empty.
 
 **P3 - Two secret-pattern lists kept in step by hand:**
 - Symptoms: A pattern added to one scanner is silently missing from the other.
@@ -66,22 +64,28 @@ No P1 item is open. Suggested order: P2, starting with edited context guides on 
 
 **P3 - `parseTomlKeyPath` accepts a trailing dot:**
 - Symptoms: `parseTomlKeyPath('a.')` returns `['a']`.
-- Files: `bin/lib/toml.js`
+- Files: `bin/lib/toml.js` (line 122)
 - Trigger: Invalid user `config.toml` only.
 - Fix approach: Return null for an empty trailing segment, with a test.
 
 ## Security Considerations
 
 **P2 - `harden-repo --fix` can weaken protection:**
-- Risk: The PUT payload is built from a fixed field list. It omits `require_last_push_approval`, `dismissal_restrictions`, `bypass_pull_request_allowances`, `required_conversation_resolution`, `lock_branch`, `block_creations`, `allow_fork_syncing` and per-check `app_id`, and it forces approval count to 0, code owner review off and `enforce_admins` off. The module header promises read-merge-PUT.
-- Files: `get-shit-done/bin/lib/harden-repo.cjs` (`STANDARD_POLICY`, `mergePolicy`)
-- Current mitigation: `--dry-run`; unreadable protection (404) stops instead of overwriting.
+- Risk: The PUT payload is built from a fixed field list. It omits `require_last_push_approval`, `dismissal_restrictions`, `bypass_pull_request_allowances`, `required_conversation_resolution`, `lock_branch`, `block_creations`, `allow_fork_syncing` and per-check `app_id`. It forces approval count to 0, code owner review off, `enforce_admins` off and `restrictions` null. The module header promises read-merge-PUT.
+- Files: `get-shit-done/bin/lib/harden-repo.cjs` (`STANDARD_POLICY` line 32, `mergePolicy` line 303)
+- Current mitigation: `--dry-run`; a plain 404 stops instead of overwriting.
 - Recommendations: Start the payload from the current settings and only tighten (max of approval counts, OR of boolean requirements). Run `--dry-run` first until then.
+
+**P2 - Git guard hooks match command text by substring:**
+- Risk: `git -C <dir> commit` or `git -c k=v commit` does not contain `git commit`, so the branch, docs and secret-scan guards are skipped. The same applies to `git -C <dir> push`. `git add -A` passes the private-file guard, which also blocks legitimate paths containing `context/` or `state/`, such as `governance/templates/context/` in this repo.
+- Files: `governance/templates/global/settings-hooks.json` (lines 20, 30, 50, 70)
+- Current mitigation: `/gsd:harden-repo --hooks` adds a git pre-commit secret scan, per repo and on request.
+- Recommendations: Parse the git subcommand in a script file; match blocked paths as whole path segments.
 
 **P3 - Write guards cover a narrow tool set:**
 - Risk: Config protection and the injection guard act only on `Write` and `Edit`; a Bash redirect or `MultiEdit` bypasses them. Both exit 0 on a parse error despite "fail-closed" headers.
-- Files: `hooks/gsd-config-protection.js`, `hooks/gsd-prompt-guard.js`, `bin/lib/settings-hooks.js`
-- Current mitigation: Documented as defense-in-depth.
+- Files: `hooks/gsd-config-protection.js`, `hooks/gsd-prompt-guard.js`, `bin/lib/settings-hooks.js` (lines 16-17)
+- Current mitigation: The injection guard is documented as defense-in-depth.
 - Recommendations: Add `MultiEdit` to matcher and tool check; correct the header wording.
 
 **UAT shell execution (mitigated, keep the invariant):**
@@ -100,17 +104,22 @@ No P1 item is open. Suggested order: P2, starting with edited context guides on 
 
 ## Fragile Areas
 
-**Planning lock forced acquisition:**
-- Files: `get-shit-done/bin/lib/core.cjs` (`withPlanningLock`)
-- Why fragile: Wait timeout is 10s but stale age is 30s. After 10s it unlinks the lock even if the holder is alive, then runs `fn()` without taking a new lock.
-- Safe modification: Keep callbacks short; if changing, fail or re-acquire instead of running unlocked.
-- Test coverage: Add a case with a live, fresh lock held past the timeout.
+**Planning lock acquisition:**
+- Files: `get-shit-done/bin/lib/core.cjs` (`withPlanningLock`, line 754)
+- Why fragile: Wait timeout is 10s but stale age is 30s. After 10s it unlinks the lock even if the holder is alive, then runs `fn()` without taking a new lock. `fn()` also runs inside the `try` that handles `EEXIST`, so a callback throwing `EEXIST` is run again.
+- Safe modification: Keep callbacks short; if changing, separate acquisition from the callback and fail instead of running unlocked.
+- Test coverage: `tests/core.test.cjs` covers stale and forced acquisition. No `EEXIST` callback case was seen in the test names read.
 
 **Governance hooks as one-line shell strings:**
 - Files: `governance/templates/global/settings-hooks.json`
-- Why fragile: Escaped one-liners that grep the raw JSON tool input; the uninstall bug above and the earlier secret-scan bug come from this.
+- Why fragile: Escaped one-liners that grep the raw JSON tool input. Any edit to a command also needs a `RETIRED_HOOK_COMMANDS` entry in `bin/lib/governance.js`, or existing installs keep the old form and uninstall leaves it behind.
 - Safe modification: Move logic into script files under `governance/scripts/` and test each by executing it.
-- Test coverage: `tests/governance-secret-scan.test.cjs` executes the secret-scan command and its migration. `tests/integ-governance-hooks.test.cjs` checks the others by template content only.
+- Test coverage: `tests/governance-secret-scan.test.cjs` executes the secret-scan command and its migration. `tests/integ-governance-hooks.test.cjs` checks template wiring.
+
+**Stop hook blocks on every dirty tree:**
+- Files: `governance/templates/global/settings-hooks.json` (line 93)
+- Why fragile: It exits 2 whenever files are uncommitted and does not read `stop_hook_active`, so a session that cannot commit is blocked repeatedly until `.planning/.review-pending` exists.
+- Safe modification: Approve when `stop_hook_active` is true.
 
 **Per-repo pre-commit hook outlives GSD:**
 - Files: `get-shit-done/bin/lib/secret-scan.cjs` (`installHook`)
@@ -118,8 +127,8 @@ No P1 item is open. Suggested order: P2, starting with edited context guides on 
 - Safe modification: After an uninstall or config-dir move, delete the repo's `.git/hooks/pre-commit` or rerun `harden-repo --hooks`.
 
 **Governance hook record:**
-- Files: `bin/lib/governance.js`
-- Why fragile: `gsd-governance-hooks.json` is parsed without a guard, so a corrupt record aborts install. Pre-record installs are treated as having every current template hook, so new hooks are not added (marked `ponytail:` in code).
+- Files: `bin/lib/governance.js` (line 106)
+- Why fragile: Install parses `gsd-governance-hooks.json` without a guard, so a corrupt record aborts install. Pre-record installs are treated as having every current template hook, so new hooks are not added (marked `ponytail:` at line 115).
 - Safe modification: Treat an unparseable record as absent, with a warning.
 
 **Installer registration lists:**
@@ -130,36 +139,36 @@ No P1 item is open. Suggested order: P2, starting with edited context guides on 
 ## Scaling Limits
 
 **Execution history JSONL:**
-- Current capacity: Rotates at 1,000 records to the newest 500.
+- Current capacity: Rotates at 1,000 records to the newest 500 (`get-shit-done/bin/lib/history.cjs`).
 - Limit: Adequate for single-user CLI use.
 - Scaling path: None needed.
 
 ## Dependencies at Risk
 
-No runtime dependencies; dev dependencies are `c8` ^12.0.0 and `esbuild` ^0.28.1, with `overrides` for `glob` and `minimatch` (required by `test-exclude`) in `package.json`. `npm audit` reports 0 vulnerabilities. No CI step for it exists in `.github/workflows/test.yml` (it is a deferred item in `tasks/todo.md`).
+No runtime dependencies; dev dependencies are `c8` ^12.0.0 and `esbuild` ^0.28.1, with `overrides` for `glob` and `minimatch` in `package.json`. No `npm audit` step exists in `.github/workflows/test.yml` (deferred item in `tasks/todo.md` line 51).
 
 ## Test Coverage Gaps
 
-**Install and uninstall outcomes on user-owned content (High):**
-- What's not tested: Uninstall with an edited context guide; reinstall after removing a permission.
-- Files: `bin/lib/governance.js`
-- Risk: Data loss and leftover blocking hooks, as listed above.
+**Install and uninstall outcomes on user-owned content:**
+- What's not tested: Uninstall with an edited context guide or a shared hook entry; reinstall after removing a permission.
+- Files: `bin/lib/governance.js`, `bin/lib/uninstall-steps.js`
+- Risk: Data loss, as listed above.
 - Priority: High
 
-**Behavior of shipped hook commands (High):**
+**Behavior of shipped hook commands:**
 - What's not tested: Executing any template hook command other than the secret scan.
 - Files: `governance/templates/global/settings-hooks.json`
 - Risk: A guard reports active but does nothing.
 - Priority: Medium
 
-**Branch coverage is not gated (Low):**
-- What's not tested: Lowest branch coverage is `daily.cjs` 60%, `antigravity.js` 61%, `profile-output.cjs` 72%, `cursor.js` and `windsurf.js` 73%, `gsd-statusline.js` 74%, `commands.cjs` 74%.
+**Branch coverage is not gated:**
+- What's not tested: Lowest branch coverage is `daily.cjs` 60%, `antigravity.js` 61%, `profile-output.cjs` 72%, `cursor.js` and `windsurf.js` 73%, `gsd-statusline.js` and `commands.cjs` 74%.
 - Files: `get-shit-done/bin/lib/`, `bin/lib/converters/`, `hooks/`
-- Risk: Untested error and fallback paths. Line floors are enforced in CI; `scripts/ci-coverage-report.sh` is advisory.
+- Risk: Untested error and fallback paths. `coverage:check` in `package.json` gates lines only.
 - Priority: Low
 
 **Remote branch protection (unverified):**
-- What's not checked: The six required checks stated in `CLAUDE.md`. The `gh api` protection read returned 404 with the active account, which needs admin access.
+- What's not checked: The six required checks stated in `CLAUDE.md`. Reading protection needs admin access and was not attempted in this audit.
 - Priority: Low
 
 ---

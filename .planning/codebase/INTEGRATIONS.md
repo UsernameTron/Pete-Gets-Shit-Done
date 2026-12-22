@@ -15,7 +15,7 @@
 - The installer writes the clone path to `get-shit-done/SOURCE` and its commit to `get-shit-done/SOURCE_COMMIT` (`bin/lib/install-steps.js`)
 - `hooks/gsd-check-update.js` reads the clone's `package.json` and compares `SOURCE_COMMIT` with the clone HEAD in a detached child at `SessionStart`; `GSD_UPDATE_SOURCE` overrides the `package.json` path
   - Only an absolute local `SOURCE` path is trusted (no relative paths or network shares)
-  - Writes the result to a cache file under the Claude config dir
+  - Writes the result to `cache/gsd-update-check.json` under the detected runtime config dir
 - `/gsd:update` (`get-shit-done/workflows/update.md`) fetches, previews, confirms, runs `git pull --ff-only`, then runs the clone's `bin/install.js`
 
 **Brave Search (optional):**
@@ -77,7 +77,7 @@
 - Per `CLAUDE.md`, branch protection on `main` requires 6 checks, and CodeQL and secret scanning run on the GitHub side (no CodeQL workflow file in the repo; remote settings not verified).
 
 **Dependabot:**
-- `.github/dependabot.yml`: weekly npm updates. It was invalid YAML until PR #104 (2026-12-22) re-indented it.
+- `.github/dependabot.yml`: weekly npm updates.
 
 **Other GitHub config:** `.github/CODEOWNERS`, `.github/FUNDING.yml`, `.github/ISSUE_TEMPLATE/`, `.github/pull_request_template.md`
 
@@ -115,6 +115,8 @@
 | `gsd-config-protection.js` | `PreToolUse`, `Write\|Edit` | Protects 32 config filenames |
 | `gsd-spawn-tracker.js` | `PreToolUse`, `Task\|Agent` | Spawn ledger |
 | `gsd-statusline.js` | `statusLine` setting | Status bar |
+
+Event names above are for Claude Code. `bin/lib/runtimes/gemini.js` and `antigravity.js` register the same hooks under `BeforeTool` / `AfterTool`.
 
 A new hook must be added to both `HOOKS_TO_COPY` in `scripts/build-hooks.js` and `GSD_SETTINGS_HOOKS` in `bin/lib/settings-hooks.js`.
 

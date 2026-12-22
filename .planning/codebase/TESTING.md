@@ -32,9 +32,10 @@ node --test tests/phase.test.cjs   # single file (not HOME-sandboxed; see below)
 ```
 tests/
 ├── *.test.cjs         # run by npm test
-├── helpers.cjs        # runGsdTools, createTempProject, createTempGitProject, cleanup
+├── helpers.cjs        # runGsdTools, createTempDir, createTempProject, createTempGitProject, cleanup
 ├── hook-helpers.cjs   # runHook and temp-config helpers for hooks
 ├── fixtures/          # static corpora (doc-drift, doc-links, layer1-false-positives.jsonl)
+├── routing/           # routing eval data (golden-intents.jsonl, eval report); no test files
 └── e2e/               # *.test.cjs + assertions.cjs, fixtures.cjs, mock-layer.cjs
 ```
 
@@ -89,7 +90,7 @@ assert.equal(result.exitCode, 2);   // 2 = block, 0 = allow
 
 ## Mocking
 
-**Framework:** none; no sinon/jest. Mocking is rare and manual: save the original, replace, restore in `afterEach`. Manual patches appear mainly in `tests/core.test.cjs`, `tests/commands.test.cjs`, `tests/workstream.test.cjs` and `tests/build-hooks.test.cjs`.
+**Framework:** none; no sinon/jest. Mocking is rare and manual: save the original, replace, restore in `afterEach`. Manual patches appear mainly in `tests/core.test.cjs`, `tests/commands.test.cjs`, `tests/workstream.test.cjs`, `tests/build-hooks.test.cjs` and `tests/install-lib-branches.test.cjs`.
 
 ```javascript
 beforeEach(() => {
@@ -106,12 +107,12 @@ afterEach(() => { global.fetch = origFetch; fs.writeSync = origWriteSync; });
 
 **What NOT to mock:** the filesystem (use real temp dirs), git (use `createTempGitProject`), the CLI or hooks (spawn them).
 
-**E2E mock layer:** `tests/e2e/mock-layer.cjs` provides stateless factories (`mockSubagent(name, canned)` returns `{ calls, invoke }`, plus a context builder). No module-level mutable state; each call returns fresh objects.
+**E2E mock layer:** `tests/e2e/mock-layer.cjs` provides stateless factories (`mockSubagent(name, canned)` returns `{ calls, invoke }`, plus `createMockContext`, `createDeterministicResponses(scenario)` and `interceptCoreExports(stubs)`, which patches the cached `core.cjs` exports, so call its `restore()`). No module-level mutable state; each call returns fresh objects.
 
 ## Fixtures and Factories
 
 - `createTempDir`, `createTempProject` (creates `.planning/phases`), `createTempGitProject` (git init, local identity, `commit.gpgsign false`, one commit) in `tests/helpers.cjs`. Always `cleanup(dir)` them.
-- `tests/e2e/fixtures.cjs`: `createEmptyProject`, `createMidMilestoneProject`, `fixtureCleanup`.
+- `tests/e2e/fixtures.cjs`: `createEmptyProject`, `createMidMilestoneProject`, `createCompletedMilestoneProject`, `createCorruptProject`, `fixtureCleanup`.
 - `tests/e2e/assertions.cjs`: `assertSuccess`, `assertFailure`, `assertFileExists`, `assertFileContains`, `assertValidFrontmatter` (wrap `node:assert/strict` with richer messages).
 - Static corpora in `tests/fixtures/` (see `tests/fixtures/README.md`; `layer1-false-positives.jsonl` is the regression corpus for `.claude/hooks/lesson-capture-gate.cjs`).
 - Installer tests allocate temp dirs through a `tmp()` helper tracking `tmpDirs` and remove them in a top-level `after()`.

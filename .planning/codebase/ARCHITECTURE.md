@@ -172,7 +172,7 @@ function install(ctx) {
 
 **Patterns:**
 - CLI: `error(message)` from `core.cjs` exits non-zero.
-- Installer: steps push to `ctx.failures`; `installPayload` exits 1 if any exist. Governance gaps are added to the same list.
+- Installer: steps push to `ctx.failures`; `installPayload` (`bin/lib/install-steps.js`) exits 1 if any exist after the copy steps, before the manifest and governance layer. Governance gaps are pushed to the same list after that check (see Known Gaps).
 - Untrusted JSON: `safeJsonParse` in `get-shit-done/bin/lib/security.cjs`.
 - Path safety: `requireSafePath`, `validateShellArg` in `security.cjs`; workstream names are regex-checked in `gsd-tools.cjs`.
 
@@ -184,6 +184,7 @@ function install(ctx) {
 
 ## Known Gaps
 
+- `installGovernanceLayer()` in `bin/lib/install-steps.js` pushes missing governance pieces to `ctx.failures`, but nothing reads the list afterward, so a partial governance install does not change the installer's exit code or print the failures summary.
 - `package.json` `files` omits `lib/`. `get-shit-done/bin/lib/security.cjs` requires `lib/injection-patterns.json` at load time, and `npm pack --dry-run` lists no such file. A registry install would lack it; clone installs have it.
 - `recordExecution()` in `get-shit-done/bin/lib/history.cjs` has no caller in `get-shit-done/`, `agents/`, `commands/`, `hooks/` or `scripts/`; the CLI exposes only `history list|stats|prune`.
 

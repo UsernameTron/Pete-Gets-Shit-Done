@@ -44,7 +44,7 @@
 
 **Infrastructure (Node built-ins):**
 - `fs`, `path`, `os` - Installer, hooks, core libs
-- `child_process` - git, `gh` and npm (`bin/setup-from-clone.js`) subprocesses. Use `execGit` / `safeExec` from `get-shit-done/bin/lib/core.cjs` (argument arrays, no shell)
+- `child_process` - git, `gh` and npm (`bin/setup-from-clone.js`) subprocesses. Use `execGit` / `safeExec` from `get-shit-done/bin/lib/core.cjs` (argument arrays, no shell). The one shell path is static UAT assertions (`shell: true` in `get-shit-done/bin/lib/uat-patterns.cjs`, run by `execSync` in `uat-runner.cjs`); never interpolate untrusted text into them
 - `readline` - Interactive installer prompts
 - `crypto`, `vm`
 - Global `fetch` - Brave Search call in `get-shit-done/bin/lib/commands.cjs`
@@ -108,7 +108,7 @@ Each runtime has an installer module in `bin/lib/runtimes/<name>.js`. Converters
 | Cursor | `--cursor` |
 | Windsurf | `--windsurf` |
 
-Flag parsing: `bin/lib/cli-options.js`. Hook registration: `bin/lib/settings-hooks.js`.
+Flag parsing: `bin/install.js` (option values shared with installer modules through `bin/lib/cli-options.js`). Hook registration: `bin/lib/settings-hooks.js`.
 
 ---
 
