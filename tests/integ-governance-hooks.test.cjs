@@ -463,6 +463,22 @@ describe('git guards', { skip: process.platform === 'win32' }, () => {
     allowed(guard('branch', 'cd ../other && git commit -m x'));
   });
 
+  it('guards a shell behind a wrapper, and text an open quote would have swallowed', () => {
+    setup();
+    assert.match(blocked(guard('branch', "timeout 5 bash -c 'git commit -m x'")), /main\/master/);
+    assert.match(blocked(guard('branch', "sudo -u me sh -c 'git commit -m x'")), /main\/master/);
+    // The apostrophe in the heredoc body opens a quote that never closes.
+    assert.match(blocked(guard('branch', "cat > n.txt <<EOF\nit's here\nEOF\ngit commit -m x")), /main\/master/);
+    allowed(guard('branch', "cat > n.txt <<EOF\nit's here\nEOF\nls"));
+  });
+
+  it('secret scan blocks when a named repository cannot be resolved', () => {
+    setup();
+    assert.match(blocked(guard('secrets', 'git --git-dir=/nonexistent/.git commit -m x')), /could not resolve the repository/);
+    assert.match(blocked(guard('secrets', 'GIT_DIR=/nonexistent/.git git commit -m x')), /could not resolve the repository/);
+    allowed(guard('secrets', 'git commit -m x', root));
+  });
+
   it('private-file dry run never stages: --no-dry-run is dropped, interactive modes are not started', () => {
     setup();
     write('ok.txt');

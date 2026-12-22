@@ -70,11 +70,13 @@ No P1 item is open. Suggested order is P2, starting with context guides on unins
 
 ## Security Considerations
 
-**P2 - Git guard hooks match command text by substring:**
-- Risk: `git -C <dir> commit` or `git -c k=v commit` does not contain `git commit`, so the branch, docs and secret-scan guards are skipped. The same applies to `git -C <dir> push`. `git add -A` passes the private-file guard, which also blocks legitimate paths containing `context/` or `state/`, such as `governance/templates/context/` in this repo.
-- Files: `governance/templates/global/settings-hooks.json` (lines 20, 30, 50, 70)
-- Current mitigation: `/gsd:harden-repo --hooks` adds a git pre-commit secret scan, per repo and on request.
-- Recommendations: Parse the git subcommand in a script file; match blocked paths as whole path segments.
+**P3 - Git guards read the command with a word splitter, not a shell:**
+- Risk: The guards (`gsd-tools git-guard <check>`) now read the git subcommand, so `git -C <dir> commit`, wrappers, later lines, `sh -c` and substitutions are guarded. They are a check on an agent's own mistakes, not a sandbox. Known gaps: git and shell aliases, scripts that call git, obfuscated spellings, `-C "$VAR"` (falls back to the current directory), a quoted parenthesis inside `$(...)`, and a substitution checked in the directory the line ends in. `git commit -a` and `git commit <paths>` are not checked for private files.
+- Risk: `git status` and `git add --dry-run` run inside the target repository before the tool call is approved. `core.fsmonitor` and hooks are disabled for those calls; configured clean/process filter drivers are not.
+- Files: `get-shit-done/bin/lib/git-guard.cjs`, `governance/templates/global/settings-hooks.json`
+- Current mitigation: The secret scan fails closed; the other guards fail safe. `/gsd:harden-repo --hooks` adds a git pre-commit secret scan that does not depend on command parsing.
+- Recommendations: Override filter drivers for guard git calls if untrusted repositories become a use case. A real shell parser is the upgrade path for the parsing gaps.
+- Note: `git add -A`, `git add .` and directory adds are now judged by the files they would stage. A repository that tracks a root `state/`, `context/` or `outputs/` directory on purpose must edit the hook.
 
 **P3 - `harden-repo --fix` payload shapes are unit-tested only:**
 - Risk: The GET-to-PUT conversion (actor lists, `checks` with `app_id`, `{ enabled }` flags) follows the documented API but has not been run against GitHub. `required_signatures` is left to its own endpoint.
@@ -156,7 +158,7 @@ No runtime dependencies; dev dependencies are `c8` ^12.0.0 and `esbuild` ^0.28.1
 - Priority: High
 
 **Behavior of shipped hook commands:**
-- What's not tested: Executing any template hook command other than the secret scan.
+- What's not tested: Executing the template hook commands other than the six git guards (PostToolUse, Stop and SessionStart entries).
 - Files: `governance/templates/global/settings-hooks.json`
 - Risk: A guard reports active but does nothing.
 - Priority: Medium

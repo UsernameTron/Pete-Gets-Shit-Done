@@ -76,6 +76,9 @@ function simpleCommands(text) {
     }
   }
   endCommand();
+  // A quote still open at the end (an apostrophe in a heredoc body, say) has
+  // swallowed whatever followed it.
+  commands.unterminated = quote !== null;
   return commands;
 }
 
@@ -122,8 +125,9 @@ function gitInvocations(text, cwd, depth = 0) {
     while (i < words.length && (/^[A-Za-z_]\w*=/.test(words[i]) || PREFIX_WORDS.has(words[i]) || (i > 0 && words[i].startsWith('-')))) i++;
     let name = path.basename(words[i] || '');
     if (name !== 'cd' && name !== 'eval' && name !== 'echo' && name !== 'printf' && !SHELLS.has(name)) {
-      const at = words.findIndex((w, k) => k >= i && path.basename(w) === 'git');
-      if (at !== -1) { i = at; name = 'git'; }
+      const runs = (w) => { const b = path.basename(w); return b === 'git' || b === 'eval' || SHELLS.has(b); };
+      const at = words.findIndex((w, k) => k >= i && runs(w));
+      if (at !== -1) { i = at; name = path.basename(words[at]); }
     }
     const rest = words.slice(i + 1);
     if (name === 'cd') {
@@ -154,6 +158,7 @@ function gitInvocations(text, cwd, depth = 0) {
   if (depth < 3) {
     for (const body of commands.substitutions) found.push(...gitInvocations(body, dir, depth + 1));
   }
+  found.unterminated = commands.unterminated;
   return found;
 }
 
@@ -164,9 +169,9 @@ const SAFE_GIT = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null'
 function git(inv, args) {
   const result = spawnSync('git', [...inv.dirOptions, ...SAFE_GIT, ...args], {
     cwd: inv.dir, encoding: 'utf8', timeout: 10000, maxBuffer: 64 * 1024 * 1024,
-    stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, ...inv.env, GIT_OPTIONAL_LOCKS: '0' },
+    stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, ...inv.env, GIT_OPTIONAL_LOCKS: '0', GIT_EDITOR: 'false' },
   });
-  return { ok: result.status === 0, out: result.stdout || '' };
+  return { ok: result.status === 0, status: result.status, out: result.stdout || '' };
 }
 
 const block = (reason) => JSON.stringify({ decision: 'block', reason });
@@ -191,7 +196,7 @@ function pathsToStage(inv) {
   const options = separator === -1 ? inv.args : inv.args.slice(0, separator);
   // The dry run must stay dry: drop --no-dry-run (and its abbreviations), and
   // do not start an interactive, patch or editor session at all.
-  const interactive = options.some(a => /^(-[A-Za-z]*[ipe]|--interactive|--patch|--edit)/.test(a));
+  const interactive = options.some(a => /^(-[A-Za-z]*[ipe]|--inter|--pat(c|ch)?(=|$)|--e)/.test(a));
   if (!interactive) {
     const args = inv.args.filter((a, k) => !((separator === -1 || k < separator) && /^--no-d/.test(a)));
     const dry = git(inv, ['-c', 'core.quotePath=false', 'add', '--dry-run', ...args]);
@@ -245,7 +250,16 @@ const CHECKS = {
   secrets: {
     sub: 'commit',
     run(inv) {
-      if (!git(inv, ['rev-parse', '--git-dir']).ok) return null;
+      const probe = git(inv, ['rev-parse', '--git-dir']);
+      if (!probe.ok) {
+        // "Not a repository" (128) with no repository named: nothing to scan.
+        // Anything else (a --git-dir or GIT_DIR that did not resolve, a
+        // timeout) must not let the commit through unscanned.
+        const named = inv.dirOptions.length > 0 || Object.keys(inv.env).length > 0;
+        return named || probe.status !== 128
+          ? 'BLOCKED: gsd secret scan could not resolve the repository this commit targets. Use a literal path.'
+          : null;
+      }
       try {
         const { scanStaged, findingsReport } = require('./secret-scan.cjs');
         // Scan the repository the commit targets, not just the directory.
@@ -287,9 +301,16 @@ function guard(check, input, cwd) {
     command = payload && payload.tool_input && payload.tool_input.command;
   } catch { /* not JSON: guard the text itself, as the old grep did */ }
   if (typeof command !== 'string') return null;
-  for (const inv of gitInvocations(command, cwd)) {
+  const invocations = gitInvocations(command, cwd);
+  for (const inv of invocations) {
     const message = inv.sub === spec.sub ? spec.run(inv) : null;
     if (message) return message;
+  }
+  // Text that could not be read to the end is checked as the old hooks
+  // checked everything: if it mentions git and the subcommand, run the check
+  // here.
+  if (invocations.unterminated && new RegExp(`git[\\s\\S]*${spec.sub}`).test(command)) {
+    return spec.run({ sub: spec.sub, args: [], dir: cwd, dirOptions: [], env: {} });
   }
   return null;
 }
