@@ -26,6 +26,7 @@ const {
   uninstallGovernance,
   copyDirRecursive,
 } = require('../bin/install.js');
+const TEMPLATES = path.join(__dirname, '..', 'governance', 'templates', 'global');
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -216,51 +217,66 @@ describe('uninstallGovernance', () => {
     assert.ok(fs.existsSync(pluginsDir), 'plugins/ dir itself must survive');
   });
 
-  test('removes governance hooks from settings.json', () => {
+  test('removes stock governance hooks and recorded permissions, and nothing else', () => {
     const targetDir = path.join(tmpDir, '.claude');
     fs.mkdirSync(targetDir, { recursive: true });
-    const settingsPath = path.join(tmpDir, 'settings.json');
+    const settingsPath = path.join(targetDir, 'settings.json');
+    const userHook = { hooks: [{ type: 'command', command: 'node /path/gsd-prompt-guard.js' }] };
     writeJson(settingsPath, {
-      hooks: {
-        PreToolUse: [
-          { hooks: [{ type: 'command', command: 'bash -c "HAS_TASKS=$(find tasks -name *.md 2>/dev/null)"' }] },
-          { hooks: [{ type: 'command', command: 'node /path/gsd-prompt-guard.js' }] }
-        ],
-        Stop: [
-          { hooks: [{ type: 'command', command: 'bash -c "STAGED_DOCS=$(git diff)"' }] }
-        ]
-      }
+      hooks: { PreToolUse: [userHook] },
+      permissions: { allow: ['Bash(git *)', 'Bash(mytool *)'] },
     });
+    mergeGovernanceJson(settingsPath, path.join(TEMPLATES, 'settings-hooks.json'), 'hooks');
+    mergeGovernanceJson(settingsPath, path.join(TEMPLATES, 'settings-permissions.json'), 'permissions');
+    const installed = readJson(settingsPath);
+    assert.ok(Object.keys(installed.hooks).length > 1, 'template hooks installed');
+    assert.ok(installed.permissions.allow.includes('Write(*)'), 'template permissions installed');
 
     uninstallGovernance(targetDir);
 
     const settings = readJson(settingsPath);
-    // Governance hooks (inline bash with HAS_TASKS, STAGED_DOCS) should be removed
-    // GSD hooks (.js files) should be preserved
-    if (settings.hooks && settings.hooks.PreToolUse) {
-      const commands = settings.hooks.PreToolUse.flatMap(e => (e.hooks || []).map(h => h.command || ''));
-      assert.ok(!commands.some(c => c.includes('HAS_TASKS')), 'governance hooks should be removed');
-      assert.ok(commands.some(c => c.includes('gsd-prompt-guard')), 'GSD hooks should be preserved');
-    }
+    assert.deepStrictEqual(settings.hooks, { PreToolUse: [userHook] }, 'only the user hook remains');
+    // 'Bash(git *)' is also a template rule, but the user had it first.
+    assert.deepStrictEqual(settings.permissions, { allow: ['Bash(git *)', 'Bash(mytool *)'] });
+    assert.ok(!fs.existsSync(path.join(targetDir, 'gsd-governance-hooks.json')), 'record removed');
   });
 
-  test('cleans up empty hook events after governance removal', () => {
+  test('keeps a governance hook the user edited', () => {
     const targetDir = path.join(tmpDir, '.claude');
     fs.mkdirSync(targetDir, { recursive: true });
-    const settingsPath = path.join(tmpDir, 'settings.json');
-    writeJson(settingsPath, {
-      hooks: {
-        Stop: [
-          { hooks: [{ type: 'command', command: 'bash -c "STAGED_DOCS=$(git diff)"' }] }
-        ]
-      }
-    });
+    const settingsPath = path.join(targetDir, 'settings.json');
+    mergeGovernanceJson(settingsPath, path.join(TEMPLATES, 'settings-hooks.json'), 'hooks');
+    const settings = readJson(settingsPath);
+    const edited = settings.hooks.Stop[0].hooks[0].command + ' # mine';
+    settings.hooks.Stop[0].hooks[0].command = edited;
+    writeJson(settingsPath, settings);
 
     uninstallGovernance(targetDir);
 
-    const settings = readJson(settingsPath);
-    // Stop event should be cleaned up since only governance hooks were there
-    assert.ok(!settings.hooks || !settings.hooks.Stop, 'empty Stop event should be removed');
+    assert.deepStrictEqual(Object.keys(readJson(settingsPath).hooks), ['Stop']);
+    assert.strictEqual(readJson(settingsPath).hooks.Stop[0].hooks[0].command, edited);
+  });
+
+  test('leaves permissions alone when the install recorded none', () => {
+    const targetDir = path.join(tmpDir, '.claude');
+    fs.mkdirSync(targetDir, { recursive: true });
+    const settingsPath = path.join(targetDir, 'settings.json');
+    writeJson(settingsPath, { permissions: { allow: ['Write(*)'] } });
+
+    uninstallGovernance(targetDir);
+
+    assert.deepStrictEqual(readJson(settingsPath).permissions, { allow: ['Write(*)'] });
+  });
+
+  test('removes stock hooks from the legacy parent settings.json', () => {
+    const targetDir = path.join(tmpDir, '.claude');
+    fs.mkdirSync(targetDir, { recursive: true });
+    const settingsPath = path.join(tmpDir, 'settings.json');
+    mergeGovernanceJson(settingsPath, path.join(TEMPLATES, 'settings-hooks.json'), 'hooks');
+
+    uninstallGovernance(targetDir);
+
+    assert.ok(!readJson(settingsPath).hooks, 'empty hook events are cleaned up');
   });
 
   test('handles settings.json without hooks', () => {

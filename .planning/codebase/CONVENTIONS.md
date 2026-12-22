@@ -7,7 +7,7 @@
 - CommonJS only: `require()` / `module.exports`. No `"type": "module"` in `package.json`; no `import`/`export` anywhere.
 - Source extensions: `.cjs` for `get-shit-done/bin/**`, `scripts/*.cjs`, `tests/**`; `.js` for `bin/install.js`, `bin/lib/**`, `hooks/*.js`, `scripts/build-hooks.js`. Both are CJS.
 - Zero runtime dependencies. `package.json` has only `devDependencies` (`c8`, `esbuild`). Core code uses Node built-ins only (`fs`, `path`, `os`, `crypto`, `child_process`). Do not add a runtime dependency.
-- `'use strict';` is not universal. Present in `scripts/*.cjs`, newer lib modules (`security.cjs`, `checkpoint.cjs`, `daily.cjs`, `harden-repo.cjs`, `history.cjs`, `uat-patterns.cjs`, `uat-runner.cjs`), some hooks (`gsd-config-protection.js`, `gsd-cost-tracker.js`, `gsd-spawn-tracker.js`) and `tests/e2e/*`; absent from `bin/lib/*.js` and most older lib modules. Add it to new files; do not add it to existing ones as a drive-by.
+- `'use strict';` is not universal. Present in `scripts/*.cjs`, newer lib modules (`security.cjs`, `checkpoint.cjs`, `daily.cjs`, `harden-repo.cjs`, `history.cjs`, `secret-scan.cjs`, `uat-patterns.cjs`, `uat-runner.cjs`), some hooks (`gsd-config-protection.js`, `gsd-cost-tracker.js`, `gsd-spawn-tracker.js`) and `tests/e2e/*`; absent from `bin/lib/*.js` and most older lib modules. Add it to new files; do not add it to existing ones as a drive-by.
 - Shebang `#!/usr/bin/env node` on directly executable entry points: `get-shit-done/bin/gsd-tools.cjs`, `bin/install.js`, `hooks/*.js`, `scripts/run-tests.cjs`.
 
 ## Naming Patterns
@@ -58,6 +58,8 @@
 - Success output goes through `output(result, raw, rawValue)` in `core.cjs`: JSON by default, plain `rawValue` when `--raw`; payloads over 50,000 chars are written to a tmp file and printed as `@file:<path>`.
 - Best-effort reads return `null` instead of throwing, with an inline justification: `safeReadFile` in `core.cjs` (`catch { /* intentional: ... */ return null; }`). Give every new empty catch an `intentional` comment (older hooks such as `hooks/gsd-check-update.js` and `hooks/gsd-statusline.js` have bare `catch (e) {}`; do not copy that).
 - Validate at boundaries with `get-shit-done/bin/lib/security.cjs`. Validators return result objects rather than throwing, and the shape differs per function: `validatePath` returns `{ safe, resolved, error }`, `validatePhaseNumber`/`validateFieldName` return `{ valid, ... }`, `safeJsonParse` returns `{ ok, value | error }`. `requireSafePath` is the throwing wrapper variant. Check the signature before use.
+- Git in a possibly untrusted directory: run `git -C <dir>` with the process `cwd` set to `path.dirname(process.execPath)` so a repo-local `git.exe` never runs (`secret-scan.cjs`, `hooks/gsd-check-update.js`).
+- Security scans fail closed: `secret-scan --staged` exits 2 when it cannot run.
 - Hooks: exit 0 = allow, exit 2 = block. Only `hooks/gsd-prompt-guard.js` (emits `permissionDecision: "deny"`) and `hooks/gsd-config-protection.js` (message on stderr) block. Both block on a positive match but fail open on internal errors or unparseable stdin (`catch` then exit 0, plus a 3s stdin timeout). Tracking hooks (`gsd-cost-tracker.js`, `gsd-spawn-tracker.js`, `gsd-context-monitor.js`, `gsd-statusline.js`) must never interrupt a tool call.
 
 ## Logging

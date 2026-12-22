@@ -2,9 +2,9 @@
 
 **Analysis Date:** 2026-12-22
 
-Baseline at `a5fb02d`: `npm run test:coverage` passes, `npm run coverage:check` passes (95.73% lines, 86.41% branches), `node scripts/check-doc-drift.cjs` matches all 36 claims. None of the P1 items below is caught by the suite or CI.
+Baseline at `a5fb02d`: `npm run test:coverage` passes, `npm run coverage:check` passes (95.73% lines, 86.41% branches), `node scripts/check-doc-drift.cjs` matches all 36 claims.
 
-Suggested order: P1 update path, then P2. The secret-scan and uninstall P1s were fixed in PR #104 (2026-12-22).
+No P1 item is open. Suggested order: P2, starting with edited context guides on uninstall. Fixed on 2026-12-22: secret scan and `CLAUDE.md` deletion (PR #104), update path (PR #108), dev-dependency advisories (PR #109), `git commit -a` coverage (PR #110), shared secret scanner (PR #111), governance uninstall (commit `05ced8e`).
 
 ## Tech Debt
 
@@ -21,44 +21,30 @@ Suggested order: P1 update path, then P2. The secret-scan and uninstall P1s were
 - Fix approach: Delete the copy after updating the directory-exists assertion in `tests/integ-plugin-ecosystem.test.cjs`, the `ecosystem-map.md` row and `docs/DEVOPS-HANDOFF.md`.
 
 **P3 - Stale project state:**
-- Issue: `.planning/STATE.md` (last activity 2026-07-17) says v3.1 CONDUCTOR phase-01 awaits execution. `tasks/todo.md` puts it on branch `gsd/v3.1-conductor` (unpushed); no such branch is listed by `git branch -a` in this clone. `CLAUDE.md` Status was last verified 2026-10-26 and names a project root (`~/projects/...`) that does not exist on this machine.
+- Issue: `.planning/STATE.md` (last activity 2026-07-17) says v3.1 CONDUCTOR phase-01 awaits execution. `tasks/todo.md` puts it on branch `gsd/v3.1-conductor` (unpushed); no such branch is listed by `git branch -a` in this clone. `CLAUDE.md` names a project root (`~/projects/...`) that does not exist on this machine.
 - Impact: Session-start commands route from outdated state.
 - Fix approach: Decide whether M06 is live or parked, record it, run `/gsd:sync-docs`.
 
 **P3 - Version number does not move:**
 - Issue: `package.json` is `1.30.0` while milestones are at v3.x.
-- Impact: Version comparison in `hooks/gsd-check-update.js` and hook version headers cannot distinguish builds.
+- Impact: Hook version headers cannot distinguish builds. The update check works around it by comparing the install commit (`SOURCE_COMMIT`) with the clone HEAD.
 - Fix approach: Bump the version on each shipped change set (no npm publish).
 
 ## Known Bugs
 
-**RESOLVED (PR #104) - Governance secret-scan hook never matched:** It now scans the staged diff's added lines, and a reinstall upgrades the old command in place. A PreToolUse hook cannot see `git commit -a` or pathspec commits; `/gsd:harden-repo --hooks` installs a git pre-commit hook that does, per repo.
-- Symptoms: Commits containing `API_KEY`, `password`, `ghp_` and similar are not blocked.
-- Files: `governance/templates/global/settings-hooks.json`
-- Trigger: The command runs `git diff --cached -S 'sk-ant-\|sk-proj-\|...'` without `--pickaxe-regex`, so git searches for that whole string literally. Reproduced in a scratch repo: staged `API_KEY="x"` produced 0 lines of output; `--pickaxe-regex -S 'API_KEY|password'` produced 8.
-- Workaround: GitHub push protection on the remote. No local protection.
-- Fix approach: Use `-G` with `-E`-style alternation or add `--pickaxe-regex`, and add a test that executes the hook command against a staged fake secret. Existing installs keep the broken command because edited or changed template hooks are not replaced (`bin/lib/governance.js`), so ship a migration.
+**RESOLVED (PR #104, #110, #111) - Governance secret scan:** The PreToolUse hook and the git pre-commit hook both run `gsd-tools secret-scan --staged` (`get-shit-done/bin/lib/secret-scan.cjs`), and a reinstall upgrades both earlier stock commands in place. The PreToolUse hook alone cannot see `git commit -a` or pathspec commits; `/gsd:harden-repo --hooks` adds that coverage, per repo and on request.
 
-**RESOLVED (PR #104) - Uninstall deleted a customized `CLAUDE.md`:** It now deletes only a file byte-identical to the template. The `context/*.md` note below still applies.
-- Symptoms: `--uninstall` removes the user's global memory file, with no backup.
-- Files: `bin/lib/governance.js` (`uninstallGovernance`)
-- Trigger: Any `CLAUDE.md` in the target dir or its parent containing both `Global Claude Code Configuration` and `gsd`. Reproduced in a sandbox HOME: a customized file was deleted. Install deliberately preserves that same file.
-- Workaround: Copy `CLAUDE.md` aside before uninstalling.
-- Fix approach: Delete only when byte-identical to the template.
-- Related: the same function deletes the six `context/*.md` guides by filename, and install overwrites them on every run (`copyFileSync`), so user edits are lost both ways.
+**RESOLVED (PR #104) - Uninstall deleted a customized `CLAUDE.md`:** It deletes only a file byte-identical to the template.
 
-**P1 - Update paths install upstream npm over this fork:**
-- Symptoms: `/gsd:update` runs `npx -y get-shit-done-cc@latest`; `/gsd:health` advice says the same. This contradicts the `[Distribution]` rule in `tasks/lessons.md` (2026-07-29).
-- Files: `commands/gsd/update.md`, `get-shit-done/workflows/update.md`, `get-shit-done/workflows/help.md`, `get-shit-done/bin/lib/verify.cjs` (lines 774-778), `bin/install.js` (line 94)
-- Trigger: Run `/gsd:update` from any install made from this repo. The update check hardcodes the clone at `~/projects/Pete-Gets-Shit-Done` (`hooks/gsd-check-update.js`); that path is absent here, so it falls back to `npm view` and reports the upstream version unless `GSD_UPDATE_SOURCE` is set.
-- Workaround: Set `GSD_UPDATE_SOURCE` to this clone's `package.json`; never run `/gsd:update`.
-- Fix approach: Record the clone path at install time, remove the npm fallback, and replace the update workflow with pull plus reinstall.
+**RESOLVED (PR #108) - Update path installed upstream npm:** The installer records `get-shit-done/SOURCE` and `SOURCE_COMMIT`, and `hooks/gsd-check-update.js` and `get-shit-done/workflows/update.md` use only that clone.
 
-**P2 - Uninstall leaves every governance hook and permission:**
-- Symptoms: After `--uninstall`, `settings.json` still holds all 10 governance hooks and 25 allow rules. Blocking Stop and commit hooks stay active.
-- Files: `bin/lib/governance.js`, `governance/templates/global/settings-hooks.json`
-- Trigger: Reproduced in a sandbox HOME. Removal looks for markers (`HAS_TASKS`, `STAGED_DOCS`, `SECRETS_FOUND`, ...); only one template command contains one, and it is exempted because it contains `.js` (a `*.js` glob).
-- Fix approach: Remove entries whose hash is in `gsd-governance-hooks.json` or matches the template exactly; assert an empty `hooks` object in `tests/install-cli-matrix.test.cjs`.
+**P2 - Uninstall overwrites or deletes edited context guides:**
+- Symptoms: User edits to the six `context/*.md` guides are lost.
+- Files: `bin/lib/governance.js` (`installGovernance`, `uninstallGovernance`)
+- Trigger: Uninstall deletes them by filename; install overwrites them on every run (`copyFileSync`).
+- Fix approach: Apply the byte-identical-to-template rule used for `CLAUDE.md`.
+
+**RESOLVED (2026-12-22, commit `05ced8e`) - Uninstall left most stock governance hooks and every permission:** `uninstallGovernance` now removes each hook still exactly as shipped (current template or a retired stock command) and keeps an edited one. Install records the permission rules it adds in `gsd-governance-hooks.json`, and uninstall removes only those. An install made before this change has no permission record, so its allow rules stay until removed by hand.
 
 **P2 - Reinstall restores permission rules the user removed:**
 - Symptoms: A removed `Bash(git *)` allow rule returns on the next install.
@@ -68,9 +54,15 @@ Suggested order: P1 update path, then P2. The secret-scan and uninstall P1s were
 
 **P2 - Stale-hook detection never fires:**
 - Symptoms: Outdated hooks are never reported in the statusline.
-- Files: `hooks/gsd-check-update.js`, `bin/lib/install-steps.js` (line 252)
+- Files: `hooks/gsd-check-update.js`, `bin/lib/install-steps.js` (line 271)
 - Trigger: The check scans `<config>/get-shit-done/hooks/`; hooks install to `<config>/hooks/`.
 - Fix approach: Scan `<config>/hooks/` and test against a real install layout.
+
+**P3 - Two secret-pattern lists kept in step by hand:**
+- Symptoms: A pattern added to one scanner is silently missing from the other.
+- Files: `get-shit-done/bin/lib/secret-scan.cjs` (`SECRET_PATTERNS`), `scripts/secret-scan.sh`
+- Trigger: Editing either list. No test compares them.
+- Fix approach: Add a test that parses the shell array and compares labels and regexes.
 
 **P3 - `parseTomlKeyPath` accepts a trailing dot:**
 - Symptoms: `parseTomlKeyPath('a.')` returns `['a']`.
@@ -116,9 +108,14 @@ Suggested order: P1 update path, then P2. The secret-scan and uninstall P1s were
 
 **Governance hooks as one-line shell strings:**
 - Files: `governance/templates/global/settings-hooks.json`
-- Why fragile: Escaped one-liners that grep the raw JSON tool input; the secret-scan and uninstall bugs both come from this.
+- Why fragile: Escaped one-liners that grep the raw JSON tool input; the uninstall bug above and the earlier secret-scan bug come from this.
 - Safe modification: Move logic into script files under `governance/scripts/` and test each by executing it.
-- Test coverage: `tests/governance-install.test.cjs` covers merge behavior with stand-in commands, not the secret scan.
+- Test coverage: `tests/governance-secret-scan.test.cjs` executes the secret-scan command and its migration. `tests/integ-governance-hooks.test.cjs` checks the others by template content only.
+
+**Per-repo pre-commit hook outlives GSD:**
+- Files: `get-shit-done/bin/lib/secret-scan.cjs` (`installHook`)
+- Why fragile: The hook stores the absolute path of `gsd-tools.cjs` and blocks every commit if it is missing. Uninstall does not touch `.git/hooks/`.
+- Safe modification: After an uninstall or config-dir move, delete the repo's `.git/hooks/pre-commit` or rerun `harden-repo --hooks`.
 
 **Governance hook record:**
 - Files: `bin/lib/governance.js`
@@ -139,21 +136,21 @@ Suggested order: P1 update path, then P2. The secret-scan and uninstall P1s were
 
 ## Dependencies at Risk
 
-No runtime dependencies; dev dependencies are `c8` 11.0.0 and `esbuild` 0.28.1 (`package.json`). `npm audit` was not run for this analysis, and no CI step for it exists in `.github/workflows/test.yml` (it is a deferred item in `tasks/todo.md`).
+No runtime dependencies; dev dependencies are `c8` ^12.0.0 and `esbuild` ^0.28.1, with `overrides` for `glob` and `minimatch` (required by `test-exclude`) in `package.json`. `npm audit` reports 0 vulnerabilities. No CI step for it exists in `.github/workflows/test.yml` (it is a deferred item in `tasks/todo.md`).
 
 ## Test Coverage Gaps
 
 **Install and uninstall outcomes on user-owned content (High):**
-- What's not tested: Uninstall with a customized `CLAUDE.md` or context guide; governance hook removal; reinstall after removing a permission.
+- What's not tested: Uninstall with an edited context guide; reinstall after removing a permission.
 - Files: `bin/lib/governance.js`
 - Risk: Data loss and leftover blocking hooks, as listed above.
 - Priority: High
 
 **Behavior of shipped hook commands (High):**
-- What's not tested: Executing the secret-scan command against staged input.
+- What's not tested: Executing any template hook command other than the secret scan.
 - Files: `governance/templates/global/settings-hooks.json`
 - Risk: A guard reports active but does nothing.
-- Priority: High
+- Priority: Medium
 
 **Branch coverage is not gated (Low):**
 - What's not tested: Lowest branch coverage is `daily.cjs` 60%, `antigravity.js` 61%, `profile-output.cjs` 72%, `cursor.js` and `windsurf.js` 73%, `gsd-statusline.js` 74%, `commands.cjs` 74%.

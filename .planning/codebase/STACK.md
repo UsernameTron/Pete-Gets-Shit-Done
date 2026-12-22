@@ -30,7 +30,7 @@
 
 **Testing:**
 - `node:test` and `node:assert` (built in), launched by `scripts/run-tests.cjs` (runs `tests/*.test.cjs` with `HOME` pointed at a temp sandbox)
-- `c8` ^11.0.0 - V8 coverage, config in `.c8rc.json`
+- `c8` ^12.0.0 - V8 coverage, config in `.c8rc.json`
 
 **Build/Dev:**
 - `scripts/build-hooks.js` - Syntax-checks `hooks/*.js` with `vm.Script`, copies them to `hooks/dist/`, stamps `{{GSD_VERSION}}`, inlines `lib/injection-patterns.json` into `gsd-prompt-guard.js`
@@ -40,10 +40,11 @@
 
 **Critical:**
 - Zero production dependencies. Use Node built-ins; do not add a runtime package.
+- `overrides` in `package.json` pin `glob` ^14.0.6 and `minimatch` ^11.0.8 for dev-dependency advisories
 
 **Infrastructure (Node built-ins):**
 - `fs`, `path`, `os` - Installer, hooks, core libs
-- `child_process` - git, `gh` and npm subprocesses. Use `execGit` / `safeExec` from `get-shit-done/bin/lib/core.cjs` (argument arrays, no shell)
+- `child_process` - git, `gh` and npm (`bin/setup-from-clone.js`) subprocesses. Use `execGit` / `safeExec` from `get-shit-done/bin/lib/core.cjs` (argument arrays, no shell)
 - `readline` - Interactive installer prompts
 - `crypto`, `vm`
 - Global `fetch` - Brave Search call in `get-shit-done/bin/lib/commands.cjs`
@@ -67,7 +68,7 @@
 **Build:**
 - `package.json` - Scripts and `files` allowlist (`bin`, `commands`, `get-shit-done`, `agents`, `hooks/dist`, `scripts`, `governance`, `plugins`)
 - `.c8rc.json` - Coverage include/exclude list, `all: true`
-- `.secretscanignore`, `.base64scanignore` - CI scan allowlists
+- `.secretscanignore`, `.base64scanignore` - CI scan allowlists; `.secretscanignore` also applies to `gsd-tools secret-scan --staged`
 - No linter, formatter or TypeScript config. `hooks/gsd-config-protection.js` blocks Write/Edit on 32 protected config filenames.
 
 **npm Scripts:**
@@ -85,7 +86,7 @@ npm run test:e2e             # also test:e2e:smoke
 
 **Development:**
 - Node.js >= 20, npm, git
-- `gh` CLI (authenticated) for `harden-repo`
+- `gh` CLI (authenticated) for `harden-repo` (not needed for `--hooks`)
 - `python3` for governance shell checks
 
 **Production:**

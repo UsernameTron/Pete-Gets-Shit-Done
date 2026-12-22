@@ -35,12 +35,12 @@
 
 **CLI tool layer (code):**
 - Purpose: Deterministic operations.
-- Location: `get-shit-done/bin/gsd-tools.cjs` (839 lines, routing and flag parsing) and `get-shit-done/bin/lib/*.cjs` (23 modules).
+- Location: `get-shit-done/bin/gsd-tools.cjs` (860 lines, routing and flag parsing) and `get-shit-done/bin/lib/*.cjs` (24 modules).
 - Module layers per `tests/architecture.test.cjs`:
   - Layer 0: `model-profiles.cjs`, `security.cjs`
   - Layer 1: `core.cjs` (requires only `model-profiles.cjs`)
   - Layer 2: `frontmatter.cjs`, `config.cjs`, `state.cjs`, `history.cjs`
-  - Layer 3 (all others, assigned automatically): `checkpoint.cjs`, `commands.cjs`, `daily.cjs`, `harden-repo.cjs`, `init.cjs`, `milestone.cjs`, `phase.cjs`, `profile-output.cjs`, `profile-pipeline.cjs`, `roadmap.cjs`, `template.cjs`, `uat.cjs`, `uat-patterns.cjs`, `uat-runner.cjs`, `verify.cjs`, `workstream.cjs`
+  - Layer 3 (all others, assigned automatically): `checkpoint.cjs`, `commands.cjs`, `daily.cjs`, `harden-repo.cjs`, `init.cjs`, `milestone.cjs`, `phase.cjs`, `profile-output.cjs`, `profile-pipeline.cjs`, `roadmap.cjs`, `secret-scan.cjs`, `template.cjs`, `uat.cjs`, `uat-patterns.cjs`, `uat-runner.cjs`, `verify.cjs`, `workstream.cjs`
 - Used by: commands, workflows, agents.
 
 **Installer layer (code):**
@@ -77,7 +77,7 @@
 **gsd-tools dispatch (`get-shit-done/bin/gsd-tools.cjs`):**
 
 1. `main()` handles global flags: `--cwd`, `--ws` (or `GSD_WORKSTREAM`, or the active-workstream file), `--raw`, `--pick <field>`.
-2. It resolves the worktree root when `.planning/` is absent, then the project root (`findProjectRoot`) except for commands in `SKIP_ROOT_RESOLUTION`.
+2. It resolves the worktree root when `.planning/` is absent, then the project root (`findProjectRoot`) except for commands in `SKIP_ROOT_RESOLUTION`. Git-index commands (`secret-scan`, `harden-repo --hooks`) use `invocationCwd`, the directory before this resolution.
 3. `runCommand()` looks up the handler in `COMMANDS` with own-property `lookup()`.
 4. Grouped commands route through `subcommands(TABLE, fallback)`.
 5. The handler calls `cmdXxx(cwd, ..., raw)`, which prints through `core.output()`. JSON over 50,000 characters goes to a temp file and prints as `@file:<path>`.
@@ -89,6 +89,19 @@
 3. `install()` builds `ctx`, runs `saveLocalPatches` and `cleanupOrphanedFiles`, then calls the runtime module.
 4. The runtime module installs commands or skills, then `installPayload(ctx, profile)` in `bin/lib/install-steps.js`: core payload, agents, metadata files, hooks, manifest, governance (Claude only), optional scaffold, leaked-path warning.
 5. `finishInstall()` writes settings and the statusline.
+
+**Staged secret scan:**
+
+1. Caller is either the governance `PreToolUse` hook (on a `git commit` Bash command) or the per-repo git `pre-commit` hook.
+2. Both run `gsd-tools secret-scan --staged`.
+3. `scanStaged()` in `get-shit-done/bin/lib/secret-scan.cjs` matches added lines of the index against `SECRET_PATTERNS`, skipping `.secretscanignore` globs and lockfiles.
+4. Clean exits 0; a finding exits 1; a scan that cannot run exits 2. The `PreToolUse` wrapper turns any failure into exit 2 (block).
+
+**Update flow:**
+
+1. Install records `get-shit-done/SOURCE` and `SOURCE_COMMIT` (`bin/lib/install-steps.js`).
+2. `hooks/gsd-check-update.js` compares them with the clone's version and HEAD.
+3. `get-shit-done/workflows/update.md` pulls the clone fast-forward only and reinstalls from it.
 
 **State Management:**
 - Plain files under `.planning/` (`STATE.md`, `ROADMAP.md`, `PROJECT.md`, `config.json`, `CHECKPOINT.json`, `phases/`, `milestones/`, `codebase/`). Workstreams isolate state (`workstream.cjs`). No database.
