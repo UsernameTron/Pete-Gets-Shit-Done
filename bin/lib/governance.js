@@ -38,11 +38,13 @@ const HOOK_RECORD = 'gsd-governance-hooks.json';
 // The git guards call the shared parser (gsd-tools git-guard <check>), which
 // reads the git subcommand instead of grepping the command text, so
 // `git -C dir commit` is guarded and a path that merely contains `context/`
-// is not blocked. The grep only decides whether node is worth starting: it
-// passes any text with the word `git` followed later by the subcommand word.
+// is not blocked. The grep only decides whether node is worth starting. It
+// sees the raw JSON payload (a newline is the two characters \n there), so it
+// must not test word boundaries: any text with `git` and, later, the
+// subcommand passes. The secret scan fails closed if the guard cannot run.
 // Keep GUARD_COMMANDS identical to the PreToolUse commands in
 // templates/global/settings-hooks.json; a test compares them.
-const guardCommand = (sub, check) => `INPUT=$(cat); if printf '%s' "$INPUT" | grep -qE '(^|[^[:alnum:]_])git([^[:alnum:]_].*)?[^[:alnum:]_]${sub}([^[:alnum:]_]|$)'; then T="\${CLAUDE_CONFIG_DIR:-$HOME/.claude}/get-shit-done/bin/gsd-tools.cjs"; [ -f "$T" ] || T="\${CLAUDE_PROJECT_DIR:-.}/.claude/get-shit-done/bin/gsd-tools.cjs"; [ -f "$T" ] || { echo "BLOCKED: gsd git guard is not installed. Reinstall GSD, or remove this hook from settings.json." >&2; exit 2; }; printf '%s' "$INPUT" | node "$T" git-guard ${check}; fi`;
+const guardCommand = (sub, check) => `INPUT=$(cat); if printf '%s' "$INPUT" | grep -q 'git.*${sub}'; then T="\${CLAUDE_CONFIG_DIR:-$HOME/.claude}/get-shit-done/bin/gsd-tools.cjs"; [ -f "$T" ] || T="\${CLAUDE_PROJECT_DIR:-.}/.claude/get-shit-done/bin/gsd-tools.cjs"; [ -f "$T" ] || { echo "BLOCKED: gsd git guard is not installed. Reinstall GSD, or remove this hook from settings.json." >&2; exit 2; }; printf '%s' "$INPUT" | node "$T" git-guard ${check}${check === 'secrets' ? ' || exit 2' : ''}; fi`;
 const GUARD_COMMANDS = {
   branch: guardCommand('commit', 'branch'),
   'private-files': guardCommand('add', 'private-files'),

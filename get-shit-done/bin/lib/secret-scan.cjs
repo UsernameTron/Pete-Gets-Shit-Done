@@ -45,9 +45,10 @@ const HOOK_MARKER = '# gsd-secret-scan';
 
 // git is run with -C from node's own directory, so on Windows a git.exe
 // sitting in the repository is never the one that runs.
-function git(cwd, args) {
-  return execFileSync('git', ['-C', cwd, ...args], {
+function git(cwd, args, gitOptions = [], env = {}) {
+  return execFileSync('git', ['-C', cwd, ...gitOptions, '-c', 'core.fsmonitor=false', ...args], {
     cwd: path.dirname(process.execPath),
+    env: { ...process.env, ...env },
     encoding: 'latin1', // byte-preserving: content is matched as bytes
     maxBuffer: 512 * 1024 * 1024,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -98,10 +99,10 @@ function addedLines(diff) {
 }
 
 /** Scan the staged index. Returns [{ file, line, label }]; the secret itself is never returned. */
-function scanStaged(cwd) {
-  const repoRoot = git(cwd, ['rev-parse', '--show-toplevel']).trim();
+function scanStaged(cwd, gitOptions = [], env = {}) {
+  const repoRoot = git(cwd, ['rev-parse', '--show-toplevel'], gitOptions, env).trim();
   const diff = git(cwd, ['-c', 'core.quotePath=false', 'diff', '--cached', '--no-renames',
-    '--no-ext-diff', '--no-textconv', '--text', '-U0', '--no-color']);
+    '--no-ext-diff', '--no-textconv', '--text', '-U0', '--no-color'], gitOptions, env);
   const ignore = loadIgnore(repoRoot);
   const findings = [];
   for (const { file, line, text } of addedLines(diff)) {

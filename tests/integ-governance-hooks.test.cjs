@@ -443,6 +443,71 @@ describe('git guards', { skip: process.platform === 'win32' }, () => {
     allowed(guard('branch', 'gh pr view --json commits'));
   });
 
+  it('guards a git command on a later line of the tool call (JSON-escaped newline)', () => {
+    setup();
+    assert.match(blocked(guard('branch', 'echo start\ngit commit -m x')), /main\/master/);
+    assert.match(blocked(guard('branch', 'true\tgit commit -m x'.replace('\t', '\n\t'))), /main\/master/);
+  });
+
+  it('guards git behind wrappers, in substitutions inside double quotes, and after a subshell cd', () => {
+    setup();
+    assert.match(blocked(guard('branch', 'timeout 5 git commit -m x')), /main\/master/);
+    assert.match(blocked(guard('branch', 'sudo -u me git commit -m x')), /main\/master/);
+    assert.match(blocked(guard('branch', 'echo "$(git commit -m x)"')), /main\/master/);
+    assert.match(blocked(guard('branch', 'echo "`git commit -m x`"')), /main\/master/);
+    // A cd inside a subshell does not move the commit that follows it.
+    const other = path.join(root, 'other');
+    fs.mkdirSync(other);
+    git(other, 'init', '-q', '-b', 'feature');
+    assert.match(blocked(guard('branch', '(cd ../other && git status); git commit -m x')), /main\/master/);
+    allowed(guard('branch', 'cd ../other && git commit -m x'));
+  });
+
+  it('private-file dry run never stages: --no-dry-run is dropped, interactive modes are not started', () => {
+    setup();
+    write('ok.txt');
+    write('context/x.md');
+    allowed(guard('private-files', 'git add --no-dry-run ok.txt'));
+    blocked(guard('private-files', 'git add --no-dry-run context/x.md'));
+    blocked(guard('private-files', 'git add -p context/x.md'));
+    assert.equal(git(repo, 'diff', '--cached', '--name-only'), '', 'the guard staged nothing');
+  });
+
+  it('secret scan follows GIT_DIR and --git-dir to the repository being committed', () => {
+    setup();
+    const other = path.join(root, 'secret-repo');
+    fs.mkdirSync(other);
+    git(other, 'init', '-q', '-b', 'feature');
+    fs.writeFileSync(path.join(other, 'k.txt'), 'token = "ghp_' + 'a'.repeat(36) + '"\n');
+    git(other, 'add', 'k.txt');
+    allowed(guard('secrets', 'git commit -m x'));
+    blocked(guard('secrets', `GIT_DIR=${other}/.git GIT_WORK_TREE=${other} git commit -m x`));
+    blocked(guard('secrets', `git --git-dir=${other}/.git --work-tree=${other} commit -m x`));
+  });
+
+  it('secret scan fails closed when the guard cannot run; other guards fail safe', () => {
+    setup();
+    // Swap the payload symlink for a gsd-tools that crashes.
+    const payload = path.join(home, '.claude', 'get-shit-done');
+    fs.unlinkSync(payload);
+    fs.mkdirSync(path.join(payload, 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(payload, 'bin', 'gsd-tools.cjs'), 'process.exit(1);\n');
+    blocked(guard('secrets', 'git commit -m x'));
+    assert.equal(guard('branch', 'git commit -m x').status, 1, 'a crashed guard is a non-blocking hook error');
+  });
+
+  it('guard git calls do not run repository-configured programs', () => {
+    setup();
+    const marker = path.join(root, 'ran');
+    const prog = path.join(root, 'fsmon.sh');
+    fs.writeFileSync(prog, `#!/bin/sh\ntouch ${marker}\n`, { mode: 0o755 });
+    git(repo, 'config', 'core.fsmonitor', prog);
+    write('dirty.txt');
+    blocked(guard('push-clean', 'git push'));
+    guard('private-files', 'git add -A');
+    assert.ok(!fs.existsSync(marker), 'core.fsmonitor program was not run by the guard');
+  });
+
   it('gitInvocations reads global options, separators and wrappers', () => {
     const subs = (text) => gitInvocations(text, '/').map(i => i.sub);
     assert.deepEqual(subs('git -p -C /tmp -c k=v --namespace n --exec-path=/x commit -m "a; git push"'), ['commit']);

@@ -20,14 +20,20 @@ const { spawnSync } = require('child_process');
 
 // ponytail: a word splitter, not a shell. It knows quotes, backslashes,
 // comments and command separators. It does not expand variables, globs or
-// aliases, and does not look inside "$(...)" in double quotes. A full shell
-// parser is the upgrade path if those gaps start to matter.
+// aliases. A full shell parser is the upgrade path if those gaps start to
+// matter.
+//
+// Returns the simple commands as word lists, with the strings '(' and ')'
+// between them where a subshell opens and closes. `.substitutions` holds the
+// bodies of "$(...)" and backticks found inside double quotes.
 function simpleCommands(text) {
-  const commands = [[]];
+  const commands = [];
+  commands.substitutions = [];
+  let current = [];
   let word = null;
   let quote = null;
-  const endWord = () => { if (word !== null) { commands[commands.length - 1].push(word); word = null; } };
-  const endCommand = () => { endWord(); if (commands[commands.length - 1].length) commands.push([]); };
+  const endWord = () => { if (word !== null) { current.push(word); word = null; } };
+  const endCommand = () => { endWord(); if (current.length) { commands.push(current); current = []; } };
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (quote === "'") {
@@ -35,7 +41,23 @@ function simpleCommands(text) {
     } else if (quote === '"') {
       if (c === '"') quote = null;
       else if (c === '\\' && '"\\$`'.includes(text[i + 1])) word += text[++i];
-      else word += c;
+      else if (c === '`' || (c === '$' && text[i + 1] === '(')) {
+        // Command substitution runs even inside double quotes: keep its body.
+        const start = c === '`' ? i + 1 : i + 2;
+        let end = start;
+        if (c === '`') {
+          end = text.indexOf('`', start);
+        } else {
+          for (let open = 1; end < text.length; end++) {
+            if (text[end] === '(') open++;
+            else if (text[end] === ')' && --open === 0) break;
+          }
+        }
+        if (end === -1 || end > text.length) end = text.length;
+        commands.substitutions.push(text.slice(start, end));
+        word += text.slice(i, end + 1);
+        i = end;
+      } else word += c;
     } else if (c === "'" || c === '"') {
       quote = c;
       if (word === null) word = '';
@@ -46,20 +68,23 @@ function simpleCommands(text) {
       while (i + 1 < text.length && text[i + 1] !== '\n') i++;
     } else if (';&|\n()`'.includes(c)) {
       endCommand();
+      if (c === '(' || c === ')') commands.push(c);
     } else if (/\s/.test(c)) {
       endWord();
     } else {
       word = (word || '') + c;
     }
   }
-  endWord();
-  return commands.filter(words => words.length > 0);
+  endCommand();
+  return commands;
 }
 
 // Words that may stand before the command they run.
 const PREFIX_WORDS = new Set(['{', '!', 'if', 'then', 'else', 'elif', 'do', 'while', 'until',
   'time', 'command', 'builtin', 'exec', 'nohup', 'nice', 'sudo', 'env', 'xargs']);
 // Git global options that take their value as the next word.
+// Environment assignments that point git at another repository.
+const GIT_ENV = /^(GIT_DIR|GIT_WORK_TREE|GIT_INDEX_FILE)=(.*)$/s;
 const VALUE_OPTIONS = new Set(['-c', '--namespace', '--super-prefix', '--config-env', '--attr-source']);
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
 
@@ -75,16 +100,31 @@ function enter(dir, target) {
 
 /**
  * Every git invocation in a shell command line, in order:
- * { sub, args, dir, dirOptions }. dir follows `cd` and `git -C`; dirOptions
- * carries --git-dir / --work-tree so a check can ask about the same repository.
+ * { sub, args, dir, dirOptions, env }. dir follows `cd` and `git -C`;
+ * dirOptions and env carry --git-dir / --work-tree / GIT_DIR and friends so a
+ * check can ask about the same repository.
+ *
+ * It errs towards finding an invocation: any word `git` in a simple command
+ * starts one, so `timeout 5 git commit` and `sudo -u me git commit` count.
+ * The cost is a false positive where `git` is only an argument (`grep git
+ * commit`); echo and printf are exempt.
  */
 function gitInvocations(text, cwd, depth = 0) {
   const found = [];
   let dir = cwd;
-  for (const words of simpleCommands(text)) {
+  const subshells = [];
+  const commands = simpleCommands(text);
+  for (const words of commands) {
+    // A `cd` inside ( ... ) ends with the subshell.
+    if (words === '(') { subshells.push(dir); continue; }
+    if (words === ')') { if (subshells.length) dir = subshells.pop(); continue; }
     let i = 0;
     while (i < words.length && (/^[A-Za-z_]\w*=/.test(words[i]) || PREFIX_WORDS.has(words[i]) || (i > 0 && words[i].startsWith('-')))) i++;
-    const name = path.basename(words[i] || '');
+    let name = path.basename(words[i] || '');
+    if (name !== 'cd' && name !== 'eval' && name !== 'echo' && name !== 'printf' && !SHELLS.has(name)) {
+      const at = words.findIndex((w, k) => k >= i && path.basename(w) === 'git');
+      if (at !== -1) { i = at; name = 'git'; }
+    }
     const rest = words.slice(i + 1);
     if (name === 'cd') {
       dir = enter(dir, rest.find(w => !w.startsWith('-')));
@@ -93,6 +133,11 @@ function gitInvocations(text, cwd, depth = 0) {
       const script = name === 'eval' ? rest.join(' ') : flag === -1 ? '' : rest[flag + 1] || '';
       found.push(...gitInvocations(script, dir, depth + 1));
     } else if (name === 'git') {
+      const env = {};
+      for (const w of words.slice(0, i)) {
+        const assignment = GIT_ENV.exec(w);
+        if (assignment) env[assignment[1]] = assignment[2];
+      }
       let gitDir = dir;
       const dirOptions = [];
       let j = 0;
@@ -103,16 +148,23 @@ function gitInvocations(text, cwd, depth = 0) {
         else if (/^--(git-dir|work-tree)=/.test(option)) dirOptions.push(option);
         else if (VALUE_OPTIONS.has(option)) j++;
       }
-      if (j < rest.length) found.push({ sub: rest[j], args: rest.slice(j + 1), dir: gitDir, dirOptions });
+      if (j < rest.length) found.push({ sub: rest[j], args: rest.slice(j + 1), dir: gitDir, dirOptions, env });
     }
+  }
+  if (depth < 3) {
+    for (const body of commands.substitutions) found.push(...gitInvocations(body, dir, depth + 1));
   }
   return found;
 }
 
+// The guard runs git before the user has approved anything, possibly in a
+// repository it was just pointed at: no fsmonitor program, no hooks.
+const SAFE_GIT = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null'];
+
 function git(inv, args) {
-  const result = spawnSync('git', [...inv.dirOptions, ...args], {
+  const result = spawnSync('git', [...inv.dirOptions, ...SAFE_GIT, ...args], {
     cwd: inv.dir, encoding: 'utf8', timeout: 10000, maxBuffer: 64 * 1024 * 1024,
-    stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
+    stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, ...inv.env, GIT_OPTIONAL_LOCKS: '0' },
   });
   return { ok: result.status === 0, out: result.stdout || '' };
 }
@@ -135,9 +187,16 @@ function isPrivatePath(file) {
 // count. Where git cannot answer (not a repository, no such file) the
 // pathspecs are judged as written.
 function pathsToStage(inv) {
-  const dry = git(inv, ['-c', 'core.quotePath=false', 'add', '--dry-run', ...inv.args]);
-  if (dry.ok) return [...dry.out.matchAll(/^add '(.*)'$/gm)].map(m => m[1]);
   const separator = inv.args.indexOf('--');
+  const options = separator === -1 ? inv.args : inv.args.slice(0, separator);
+  // The dry run must stay dry: drop --no-dry-run (and its abbreviations), and
+  // do not start an interactive, patch or editor session at all.
+  const interactive = options.some(a => /^(-[A-Za-z]*[ipe]|--interactive|--patch|--edit)/.test(a));
+  if (!interactive) {
+    const args = inv.args.filter((a, k) => !((separator === -1 || k < separator) && /^--no-d/.test(a)));
+    const dry = git(inv, ['-c', 'core.quotePath=false', 'add', '--dry-run', ...args]);
+    if (dry.ok) return [...dry.out.matchAll(/^add '(.*)'$/gm)].map(m => m[1]);
+  }
   const specs = separator === -1 ? inv.args.filter(a => !a.startsWith('-')) : inv.args.slice(separator + 1);
   return specs.map(spec => (path.isAbsolute(spec) ? path.relative(inv.dir, spec) : spec));
 }
@@ -187,9 +246,10 @@ const CHECKS = {
     sub: 'commit',
     run(inv) {
       if (!git(inv, ['rev-parse', '--git-dir']).ok) return null;
-      const { scanStaged, findingsReport } = require('./secret-scan.cjs');
       try {
-        const findings = scanStaged(inv.dir);
+        const { scanStaged, findingsReport } = require('./secret-scan.cjs');
+        // Scan the repository the commit targets, not just the directory.
+        const findings = scanStaged(inv.dir, inv.dirOptions, inv.env);
         return findings.length > 0 ? findingsReport(findings) : null;
       } catch (e) {
         // Fail closed: a scan that could not run must not let the commit through.
@@ -239,7 +299,12 @@ function cmdGitGuard(cwd, check) {
   try {
     message = guard(check, fs.readFileSync(0, 'utf8'), cwd);
   } catch (e) {
-    // Fail safe: a guard that broke must not block every Bash call.
+    // The secret scan fails closed, as it always has. Every other guard fails
+    // safe: a guard that broke must not block every Bash call.
+    if (check === 'secrets') {
+      process.stderr.write(`gsd secret scan could not run: ${e.message.split('\n')[0]}\n`);
+      process.exit(2);
+    }
     process.stderr.write(`gsd git-guard skipped: ${e.message.split('\n')[0]}\n`);
     return;
   }

@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "INPUT=$(cat); if printf '%s' \"$INPUT\" | grep -qE '(^|[^[:alnum:]_])git([^[:alnum:]_].*)?[^[:alnum:]_]commit([^[:alnum:]_]|$)'; then T=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || T=\"${CLAUDE_PROJECT_DIR:-.}/.claude/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || { echo \"BLOCKED: gsd git guard is not installed. Reinstall GSD, or remove this hook from settings.json.\" >&2; exit 2; }; printf '%s' \"$INPUT\" | node \"$T\" git-guard branch; fi",
+            "command": "INPUT=$(cat); if printf '%s' \"$INPUT\" | grep -q 'git.*commit'; then T=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || T=\"${CLAUDE_PROJECT_DIR:-.}/.claude/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || { echo \"BLOCKED: gsd git guard is not installed. Reinstall GSD, or remove this hook from settings.json.\" >&2; exit 2; }; printf '%s' \"$INPUT\" | node \"$T\" git-guard branch; fi",
             "statusMessage": "Checking branch safety..."
           }
         ]
@@ -27,7 +27,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "INPUT=$(cat); if printf '%s' \"$INPUT\" | grep -qE '(^|[^[:alnum:]_])git([^[:alnum:]_].*)?[^[:alnum:]_]add([^[:alnum:]_]|$)'; then T=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || T=\"${CLAUDE_PROJECT_DIR:-.}/.claude/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || { echo \"BLOCKED: gsd git guard is not installed. Reinstall GSD, or remove this hook from settings.json.\" >&2; exit 2; }; printf '%s' \"$INPUT\" | node \"$T\" git-guard private-files; fi",
+            "command": "INPUT=$(cat); if printf '%s' \"$INPUT\" | grep -q 'git.*add'; then T=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || T=\"${CLAUDE_PROJECT_DIR:-.}/.claude/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || { echo \"BLOCKED: gsd git guard is not installed. Reinstall GSD, or remove this hook from settings.json.\" >&2; exit 2; }; printf '%s' \"$INPUT\" | node \"$T\" git-guard private-files; fi",
             "statusMessage": "Checking staged files..."
           }
         ]
@@ -37,7 +37,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "INPUT=$(cat); if printf '%s' \"$INPUT\" | grep -qE '(^|[^[:alnum:]_])git([^[:alnum:]_].*)?[^[:alnum:]_]commit([^[:alnum:]_]|$)'; then T=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || T=\"${CLAUDE_PROJECT_DIR:-.}/.claude/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || { echo \"BLOCKED: gsd git guard is not installed. Reinstall GSD, or remove this hook from settings.json.\" >&2; exit 2; }; printf '%s' \"$INPUT\" | node \"$T\" git-guard docs; fi",
+            "command": "INPUT=$(cat); if printf '%s' \"$INPUT\" | grep -q 'git.*commit'; then T=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || T=\"${CLAUDE_PROJECT_DIR:-.}/.claude/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || { echo \"BLOCKED: gsd git guard is not installed. Reinstall GSD, or remove this hook from settings.json.\" >&2; exit 2; }; printf '%s' \"$INPUT\" | node \"$T\" git-guard docs; fi",
             "statusMessage": "Checking required docs..."
           }
         ]
@@ -47,7 +47,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "INPUT=$(cat); if printf '%s' \"$INPUT\" | grep -qE '(^|[^[:alnum:]_])git([^[:alnum:]_].*)?[^[:alnum:]_]commit([^[:alnum:]_]|$)'; then T=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || T=\"${CLAUDE_PROJECT_DIR:-.}/.claude/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || { echo \"BLOCKED: gsd git guard is not installed. Reinstall GSD, or remove this hook from settings.json.\" >&2; exit 2; }; printf '%s' \"$INPUT\" | node \"$T\" git-guard secrets; fi",
+            "command": "INPUT=$(cat); if printf '%s' \"$INPUT\" | grep -q 'git.*commit'; then T=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || T=\"${CLAUDE_PROJECT_DIR:-.}/.claude/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || { echo \"BLOCKED: gsd git guard is not installed. Reinstall GSD, or remove this hook from settings.json.\" >&2; exit 2; }; printf '%s' \"$INPUT\" | node \"$T\" git-guard secrets || exit 2; fi",
             "statusMessage": "Scanning for secrets..."
           }
         ]
@@ -57,7 +57,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "INPUT=$(cat); if printf '%s' \"$INPUT\" | grep -qE '(^|[^[:alnum:]_])git([^[:alnum:]_].*)?[^[:alnum:]_]add([^[:alnum:]_]|$)'; then T=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || T=\"${CLAUDE_PROJECT_DIR:-.}/.claude/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || { echo \"BLOCKED: gsd git guard is not installed. Reinstall GSD, or remove this hook from settings.json.\" >&2; exit 2; }; printf '%s' \"$INPUT\" | node \"$T\" git-guard nested-repos; fi",
+            "command": "INPUT=$(cat); if printf '%s' \"$INPUT\" | grep -q 'git.*add'; then T=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || T=\"${CLAUDE_PROJECT_DIR:-.}/.claude/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || { echo \"BLOCKED: gsd git guard is not installed. Reinstall GSD, or remove this hook from settings.json.\" >&2; exit 2; }; printf '%s' \"$INPUT\" | node \"$T\" git-guard nested-repos; fi",
             "statusMessage": "Checking for nested repos..."
           }
         ]
@@ -67,7 +67,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "INPUT=$(cat); if printf '%s' \"$INPUT\" | grep -qE '(^|[^[:alnum:]_])git([^[:alnum:]_].*)?[^[:alnum:]_]push([^[:alnum:]_]|$)'; then T=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || T=\"${CLAUDE_PROJECT_DIR:-.}/.claude/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || { echo \"BLOCKED: gsd git guard is not installed. Reinstall GSD, or remove this hook from settings.json.\" >&2; exit 2; }; printf '%s' \"$INPUT\" | node \"$T\" git-guard push-clean; fi",
+            "command": "INPUT=$(cat); if printf '%s' \"$INPUT\" | grep -q 'git.*push'; then T=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || T=\"${CLAUDE_PROJECT_DIR:-.}/.claude/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || { echo \"BLOCKED: gsd git guard is not installed. Reinstall GSD, or remove this hook from settings.json.\" >&2; exit 2; }; printf '%s' \"$INPUT\" | node \"$T\" git-guard push-clean; fi",
             "statusMessage": "Pre-push safety check..."
           }
         ]
