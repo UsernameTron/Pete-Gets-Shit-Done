@@ -117,6 +117,12 @@ function gitInvocations(text, cwd, depth = 0) {
   let dir = cwd;
   const subshells = [];
   const commands = simpleCommands(text);
+  let unterminated = commands.unterminated;
+  const nested = (script, at) => {
+    const inner = gitInvocations(script, at, depth + 1);
+    unterminated = unterminated || inner.unterminated;
+    found.push(...inner);
+  };
   for (const words of commands) {
     // A `cd` inside ( ... ) ends with the subshell.
     if (words === '(') { subshells.push(dir); continue; }
@@ -134,8 +140,11 @@ function gitInvocations(text, cwd, depth = 0) {
       dir = enter(dir, rest.find(w => !w.startsWith('-')));
     } else if (depth < 3 && (name === 'eval' || SHELLS.has(name))) {
       const flag = rest.findIndex(w => /^-[a-z]*c$/.test(w));
-      const script = name === 'eval' ? rest.join(' ') : flag === -1 ? '' : rest[flag + 1] || '';
-      found.push(...gitInvocations(script, dir, depth + 1));
+      const gitWord = flag === -1 ? rest.findIndex(w => path.basename(w) === 'git') : -1;
+      const script = name === 'eval' ? rest.join(' ')
+        : flag !== -1 ? rest[flag + 1] || ''
+          : gitWord !== -1 ? rest.slice(gitWord).join(' ') : '';
+      nested(script, dir);
     } else if (name === 'git') {
       const env = {};
       for (const w of words.slice(0, i)) {
@@ -156,9 +165,9 @@ function gitInvocations(text, cwd, depth = 0) {
     }
   }
   if (depth < 3) {
-    for (const body of commands.substitutions) found.push(...gitInvocations(body, dir, depth + 1));
+    for (const body of commands.substitutions) nested(body, dir);
   }
-  found.unterminated = commands.unterminated;
+  found.unterminated = unterminated;
   return found;
 }
 
@@ -306,10 +315,15 @@ function guard(check, input, cwd) {
     const message = inv.sub === spec.sub ? spec.run(inv) : null;
     if (message) return message;
   }
-  // Text that could not be read to the end is checked as the old hooks
-  // checked everything: if it mentions git and the subcommand, run the check
-  // here.
-  if (invocations.unterminated && new RegExp(`git[\\s\\S]*${spec.sub}`).test(command)) {
+  // Text this splitter cannot be trusted on (a quote left open, a heredoc
+  // body) is checked as the old hooks checked everything: if it mentions git
+  // and the subcommand, run the check in the current directory.
+  if ((invocations.unterminated || command.includes('<<')) && new RegExp(`git[\\s\\S]*${spec.sub}`).test(command)) {
+    if (check === 'private-files') {
+      // No argument list to trust: judge every path-like token in the text.
+      const hits = command.split(/[\s'"=]+/).filter(t => t && !t.startsWith('-') && isPrivatePath(t));
+      if (hits.length > 0) return block(`Blocked: attempting to stage private/generated files (${hits.slice(0, 5).join(', ')}).`);
+    }
     return spec.run({ sub: spec.sub, args: [], dir: cwd, dirOptions: [], env: {} });
   }
   return null;

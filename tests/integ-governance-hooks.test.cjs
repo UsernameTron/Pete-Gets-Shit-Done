@@ -472,6 +472,17 @@ describe('git guards', { skip: process.platform === 'win32' }, () => {
     allowed(guard('branch', "cat > n.txt <<EOF\nit's here\nEOF\nls"));
   });
 
+  it('falls back to a plain check for heredocs and open quotes, including inside nested scripts', () => {
+    setup();
+    assert.match(blocked(guard('branch', "bash -c \"cat <<EOF\nit's\nEOF\ngit commit -m x\"")), /main\/master/);
+    assert.match(blocked(guard('branch', "cat <<'EOF' > n.txt\nplain body\nEOF\ngit commit -m x")), /main\/master/);
+    write('context/x.md');
+    assert.match(blocked(guard('private-files', "cat > n.txt <<EOF\nit's\nEOF\ngit add context/x.md")), /context\/x\.md/);
+    allowed(guard('private-files', "cat > n.txt <<EOF\nit's\nEOF\ngit add n.txt"));
+    // A shell word with no -c script does not hide the git that follows it.
+    assert.match(blocked(guard('branch', 'env SHELL=/bin/sh bash git commit -m x')), /main\/master/);
+  });
+
   it('secret scan blocks when a named repository cannot be resolved', () => {
     setup();
     assert.match(blocked(guard('secrets', 'git --git-dir=/nonexistent/.git commit -m x')), /could not resolve the repository/);
