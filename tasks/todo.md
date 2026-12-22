@@ -1,6 +1,6 @@
 # Todo
 
-## ACTIVE: Reliability sweep 2026-10-26 (operator-approved, branch `fix/reliability-sweep-2026-10-26`)
+## COMPLETED: Reliability sweep 2026-10-26 (operator-approved, branch `fix/reliability-sweep-2026-10-26`)
 
 Source: `.planning/CONFIDENCE.md` (BLOCKED) + `.planning/codebase/CONCERNS.md`. Goal: `/gsd:confidence` → SHIP-READY, with CI enforcing what the docs promise.
 
@@ -36,10 +36,10 @@ Source design: `.planning/GSD-AUTONOMOUS-WORKFLOWS.md` (PR #36). Per-phase loop:
 
 ## Current Status: v3.1 CONDUCTOR (M06) — phase-01 PLANNED
 
-v3.0 archived + tagged 2026-07-16 (20 milestones shipped, v1.0–v3.0; 59 phases executed). v3.1 CONDUCTOR opened 2026-07-17; phase-01 v2 PHASE_PLANNED on branch `gsd/v3.1-conductor` (unpushed). Branch protection on main enforces 5 required status checks (3 test matrix + governance + docs-integrity).
+v3.0 archived + tagged 2026-07-16 (20 milestones shipped, v1.0–v3.0; 59 phases executed). v3.1 CONDUCTOR opened 2026-07-17; phase-01 v2 PHASE_PLANNED on branch `gsd/v3.1-conductor` (unpushed). Branch protection on main enforces 6 required status checks (3 test matrix + governance + docs-integrity + security).
 
-- **Tests**: 2,921 passing, 0 failures (593 suites)
-- **Coverage**: 91.73% lines, 83.27% branches, 97.62% functions
+- **Tests**: 3,177 passing, 0 failures (623 suites) (2026-12-22)
+- **Coverage**: 95.86% lines, 86.73% branches, 98.7% functions
 - **Branch**: `main` clean, healthy (`/gsd:health` returns `healthy`)
 - **Tag**: v3.0 (2026-07-16)
 
@@ -60,6 +60,8 @@ v3.0 archived + tagged 2026-07-16 (20 milestones shipped, v1.0–v3.0; 59 phases
 
 ## Completed
 
+- [x] Session finalized via /gsd:finalize (2026-12-22). v3.1 CONDUCTOR not archived: phase-01 is still PLANNED, not executed.
+- [x] Confidence sweep findings closed (2026-12-22): PRs #107 to #113 (installer exit code, harden-repo only tightens, git guards parse commands, context guides keep edits, stale-hook path, named agent types). Verdict on record FIX-FIRST with two accepted crew warnings (`.planning/CONFIDENCE.md`).
 - [x] Project finalized via /gsd:finalize (2026-07-16)
 - [x] v3.0 Milestone-Close Hardening shipped + archived + tagged (2026-07-16) — PRs #60 (protected-main merge path), #61 (versioned hook registration); post-ship hygiene #64/#65/#66; tag v3.0 @ a06b513
 - [x] v2.9 Autonomous Workflows Completion shipped + archived + tagged (2026-07-15) — PRs #51-55; ship-milestone unshelved (W5), first live ship-milestone close-out; tag v2.9 @ c4b6a2e
