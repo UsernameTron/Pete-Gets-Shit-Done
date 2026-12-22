@@ -82,6 +82,8 @@ function stockHookCommands() {
   return stock;
 }
 
+const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
+
 function hookKey(event, entry) {
   const commands = (entry.hooks || []).map(h => h.command || '').join('\n');
   return crypto.createHash('sha256').update(`${event}\n${commands}`).digest('hex');
@@ -230,16 +232,40 @@ function installGovernance(targetDir, src, isGlobal) {
   }
 
   // 2. Copy context reference docs (co-located with CLAUDE.md so its
-  //    @context/... imports resolve)
+  //    @context/... imports resolve). Never clobber a guide the user edited:
+  //    a guide is written when it is missing, or when it still holds exactly
+  //    what a previous install wrote (its hash is in the record), so an
+  //    unedited guide follows template changes. Anything else is kept.
+  //    ponytail: an install from before guides were recorded has no hash, so
+  //    a guide that differs from the current template is kept there too (an
+  //    old stock guide cannot be told from an edited one). Delete the file
+  //    and reinstall to adopt the template.
   const contextSrc = path.join(governanceSrc, 'templates', 'context');
   const contextDest = path.join(memoryBase, 'context');
+  const recordPath = path.join(targetDir, HOOK_RECORD);
+  let recordedGuides = {};
+  try { recordedGuides = JSON.parse(fs.readFileSync(recordPath, 'utf8')).context || {}; } catch (e) { /* no record */ }
+  const guideHashes = {};
   if (fs.existsSync(contextSrc)) {
     fs.mkdirSync(contextDest, { recursive: true });
     const contextFiles = fs.readdirSync(contextSrc).filter(f => f.endsWith('.md'));
+    let written = 0;
     for (const file of contextFiles) {
-      fs.copyFileSync(path.join(contextSrc, file), path.join(contextDest, file));
+      const template = fs.readFileSync(path.join(contextSrc, file));
+      const destPath = path.join(contextDest, file);
+      const current = fs.existsSync(destPath) ? fs.readFileSync(destPath) : null;
+      if (current && !current.equals(template) && sha256(current) !== recordedGuides[file]) {
+        console.log(`  ${yellow}⚠${reset}  Kept ${destPath} (differs from the governance template)`);
+        if (recordedGuides[file]) guideHashes[file] = recordedGuides[file];
+        continue;
+      }
+      if (!current || !current.equals(template)) {
+        fs.writeFileSync(destPath, template);
+        written++;
+      }
+      guideHashes[file] = sha256(template);
     }
-    console.log(`  ${green}✓${reset} Installed ${contextFiles.length} context reference docs`);
+    console.log(`  ${green}✓${reset} Installed ${written} of ${contextFiles.length} context reference docs`);
   } else {
     missing.push('governance context docs');
   }
@@ -271,6 +297,15 @@ function installGovernance(targetDir, src, isGlobal) {
     }
   } else {
     missing.push('governance permissions (settings-permissions.json)');
+  }
+
+  // Record the guide hashes last: the hook merge above reads "no record file"
+  // as an install from before the record existed.
+  if (Object.keys(guideHashes).length > 0) {
+    let record = {};
+    try { record = JSON.parse(fs.readFileSync(recordPath, 'utf8')); } catch (e) { /* no record */ }
+    record.context = guideHashes;
+    fs.writeFileSync(recordPath, JSON.stringify(record, null, 2) + '\n');
   }
 
   if (missing.length > 0) {
@@ -379,13 +414,19 @@ function uninstallGovernance(targetDir) {
   // Install now places CLAUDE.md/context under targetDir for global installs
   // and under the parent (project root) for local ones (fix 2b). Uninstall does
   // not know isGlobal, so scan BOTH candidate bases — every removal below is
-  // guarded (CLAUDE.md by content signature, context by known filenames) so
-  // checking both is safe and also cleans up legacy (pre-fix) installs.
+  // guarded by content (CLAUDE.md and context guides are removed only when
+  // they still hold what GSD wrote) so checking both is safe and also cleans
+  // up legacy (pre-fix) installs.
   const memoryBases = [targetDir, path.dirname(targetDir)];
 
   const recordPath = path.join(targetDir, HOOK_RECORD);
   let recordedRules = {};
-  try { recordedRules = JSON.parse(fs.readFileSync(recordPath, 'utf8')).permissions || {}; } catch (e) { /* no record */ }
+  let recordedGuides = {};
+  try {
+    const record = JSON.parse(fs.readFileSync(recordPath, 'utf8'));
+    recordedRules = record.permissions || {};
+    recordedGuides = record.context || {};
+  } catch (e) { /* no record */ }
   fs.rmSync(recordPath, { force: true });
 
   // Remove governance CLAUDE.md only if it is byte-identical to the template.
@@ -404,29 +445,36 @@ function uninstallGovernance(targetDir) {
     }
   }
 
-  // Remove context docs installed by governance
-  const governanceContextFiles = [
-    'cli-reference.md', 'hooks-guide.md', 'mcp-setup-guide.md',
-    'settings-reference.md', 'skill-creation-guide.md', 'subagent-guide.md'
-  ];
+  // Remove a context guide only if it still holds what GSD wrote: the current
+  // template, or the content a previous install recorded. A same-named file
+  // that differs (edited, or never ours) is kept.
+  const contextTemplates = path.join(__dirname, '..', '..', 'governance', 'templates', 'context');
+  let templateGuides = [];
+  try { templateGuides = fs.readdirSync(contextTemplates).filter(f => f.endsWith('.md')); } catch (e) { /* package templates not readable */ }
+  const guideNames = [...new Set([...templateGuides, ...Object.keys(recordedGuides)])];
   for (const base of memoryBases) {
     const contextDir = path.join(base, 'context');
-    if (fs.existsSync(contextDir)) {
-      for (const file of governanceContextFiles) {
-        const filePath = path.join(contextDir, file);
-        if (fs.existsSync(filePath)) {
-          fs.unlinkSync(filePath);
-        }
+    if (!fs.existsSync(contextDir)) continue;
+    let removed = 0;
+    for (const file of guideNames) {
+      // Names come from the record file too: never follow one out of context/.
+      if (path.basename(file) !== file) continue;
+      const filePath = path.join(contextDir, file);
+      if (!fs.existsSync(filePath)) continue;
+      const current = fs.readFileSync(filePath);
+      const isTemplate = templateGuides.includes(file) && current.equals(fs.readFileSync(path.join(contextTemplates, file)));
+      if (isTemplate || sha256(current) === recordedGuides[file]) {
+        fs.unlinkSync(filePath);
+        removed++;
+      } else {
+        console.log(`  ${yellow}⚠${reset}  Kept ${filePath} (differs from the governance template)`);
       }
-      // Remove context dir if empty
-      try {
-        const remaining = fs.readdirSync(contextDir);
-        if (remaining.length === 0) {
-          fs.rmdirSync(contextDir);
-        }
-      } catch { /* ignore */ }
-      console.log(`  ${green}✓${reset} Removed governance context docs`);
     }
+    // Remove context dir if empty
+    try {
+      if (fs.readdirSync(contextDir).length === 0) fs.rmdirSync(contextDir);
+    } catch { /* ignore */ }
+    if (removed > 0) console.log(`  ${green}✓${reset} Removed ${removed} governance context doc${removed === 1 ? '' : 's'}`);
   }
 
   // Remove ONLY the GSD-owned plugin subdirs — never the whole plugins/ dir.
