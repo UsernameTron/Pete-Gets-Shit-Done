@@ -73,8 +73,8 @@ The full inventory:
 | Plugin skills | 33 (26 code factory + 7 MCP ecosystem) |
 | Plugin subagents | 7 |
 | Session commands | 9 (`/prime`, `/wrap`, `/agents`, `/agent-setup`, etc.) |
-| Test suites | 621 |
-| Test assertions | 3,129 |
+| Test suites | 623 |
+| Test assertions | 3,175 |
 | Reference docs | 8 (CLI, skills, hooks, MCP, settings, subagents, threat model, necessity gate) |
 
 ## Getting Started

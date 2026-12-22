@@ -130,20 +130,22 @@ function gitInvocations(text, cwd, depth = 0) {
     let i = 0;
     while (i < words.length && (/^[A-Za-z_]\w*=/.test(words[i]) || PREFIX_WORDS.has(words[i]) || (i > 0 && words[i].startsWith('-')))) i++;
     let name = path.basename(words[i] || '');
-    if (name !== 'cd' && name !== 'eval' && name !== 'echo' && name !== 'printf' && !SHELLS.has(name)) {
-      const runs = (w) => { const b = path.basename(w); return b === 'git' || b === 'eval' || SHELLS.has(b); };
-      const at = words.findIndex((w, k) => k >= i && runs(w));
-      if (at !== -1) { i = at; name = path.basename(words[at]); }
+    if (name !== 'cd' && name !== 'echo' && name !== 'printf') {
+      // Look past wrappers for what really runs: git, or a shell that is
+      // given a script (-c) before any git word. NAME=value is never either.
+      const base = (w) => (/^[A-Za-z_]\w*=/.test(w) ? '' : path.basename(w));
+      const gitAt = words.findIndex((w, k) => k >= i && base(w) === 'git');
+      const shellAt = words.findIndex((w, k) => k >= i && (base(w) === 'eval' || (SHELLS.has(base(w))
+        && words.some((f, m) => m > k && (gitAt === -1 || m < gitAt) && /^-[a-z]*c$/.test(f)))));
+      if (shellAt !== -1 && (gitAt === -1 || shellAt < gitAt)) { i = shellAt; name = base(words[i]); }
+      else if (gitAt !== -1) { i = gitAt; name = 'git'; }
     }
     const rest = words.slice(i + 1);
     if (name === 'cd') {
       dir = enter(dir, rest.find(w => !w.startsWith('-')));
     } else if (depth < 3 && (name === 'eval' || SHELLS.has(name))) {
       const flag = rest.findIndex(w => /^-[a-z]*c$/.test(w));
-      const gitWord = flag === -1 ? rest.findIndex(w => path.basename(w) === 'git') : -1;
-      const script = name === 'eval' ? rest.join(' ')
-        : flag !== -1 ? rest[flag + 1] || ''
-          : gitWord !== -1 ? rest.slice(gitWord).join(' ') : '';
+      const script = name === 'eval' ? rest.join(' ') : flag === -1 ? '' : rest[flag + 1] || '';
       nested(script, dir);
     } else if (name === 'git') {
       const env = {};
@@ -321,10 +323,11 @@ function guard(check, input, cwd) {
   if ((invocations.unterminated || command.includes('<<')) && new RegExp(`git[\\s\\S]*${spec.sub}`).test(command)) {
     if (check === 'private-files') {
       // No argument list to trust: judge every path-like token in the text.
-      const hits = command.split(/[\s'"=]+/).filter(t => t && !t.startsWith('-') && isPrivatePath(t));
+      const hits = command.split(/[\s'"=;&|()<>`]+/).filter(t => t && !t.startsWith('-') && isPrivatePath(t));
       if (hits.length > 0) return block(`Blocked: attempting to stage private/generated files (${hits.slice(0, 5).join(', ')}).`);
     }
-    return spec.run({ sub: spec.sub, args: [], dir: cwd, dirOptions: [], env: {} });
+    // Worst case for the add: everything that could be staged from here.
+    return spec.run({ sub: spec.sub, args: check === 'private-files' ? ['-A'] : [], dir: cwd, dirOptions: [], env: {} });
   }
   return null;
 }

@@ -19,6 +19,8 @@ hygiene_verdict: PASS (2026-12-22 ecosystem audit)
 
 ### Gaps (delegation with no dedicated agent type)
 
+> Update 2026-12-22: G1 and G2 were fixed after this assessment. `discuss-phase.md` now spawns `gsd-advisor-researcher` and `discuss-phase-assumptions.md` spawns `gsd-research-orchestrator`. G3 to G7 remain.
+
 | # | Location | Finding |
 |---|----------|---------|
 | G1 | `get-shit-done/workflows/discuss-phase.md:504` | Advisor research spawns `general-purpose` and tells it to read `gsd-advisor-researcher.md` (line 495), although that agent exists. gsd-advisor-researcher is never spawned as its own type. |

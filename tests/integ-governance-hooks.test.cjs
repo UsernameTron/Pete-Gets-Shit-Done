@@ -478,9 +478,15 @@ describe('git guards', { skip: process.platform === 'win32' }, () => {
     assert.match(blocked(guard('branch', "cat <<'EOF' > n.txt\nplain body\nEOF\ngit commit -m x")), /main\/master/);
     write('context/x.md');
     assert.match(blocked(guard('private-files', "cat > n.txt <<EOF\nit's\nEOF\ngit add context/x.md")), /context\/x\.md/);
+    // With no argument list to trust, the worst case is judged: anything stageable from here.
+    blocked(guard('private-files', "cat > n.txt <<EOF\nit's\nEOF\ngit add n.txt"));
+    fs.rmSync(path.join(repo, 'context'), { recursive: true });
     allowed(guard('private-files', "cat > n.txt <<EOF\nit's\nEOF\ngit add n.txt"));
     // A shell word with no -c script does not hide the git that follows it.
     assert.match(blocked(guard('branch', 'env SHELL=/bin/sh bash git commit -m x')), /main\/master/);
+    // git's own -c is not a shell's -c, and an assignment naming a shell is not a shell.
+    assert.match(blocked(guard('branch', 'timeout 5 git -c user.name=x commit -m x')), /main\/master/);
+    assert.match(blocked(guard('branch', 'sudo -u me EDITOR=/bin/sh git -c k=v commit -m x')), /main\/master/);
   });
 
   it('secret scan blocks when a named repository cannot be resolved', () => {
