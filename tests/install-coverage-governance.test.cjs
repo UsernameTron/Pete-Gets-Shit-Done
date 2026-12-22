@@ -170,7 +170,7 @@ describe('uninstallGovernance', () => {
     const govFiles = ['cli-reference.md', 'hooks-guide.md', 'mcp-setup-guide.md',
       'settings-reference.md', 'skill-creation-guide.md', 'subagent-guide.md'];
     for (const f of govFiles) {
-      fs.writeFileSync(path.join(contextDir, f), '# ' + f);
+      fs.copyFileSync(path.join(TEMPLATES, '..', 'context', f), path.join(contextDir, f));
     }
 
     uninstallGovernance(targetDir);
@@ -187,7 +187,7 @@ describe('uninstallGovernance', () => {
     const contextDir = path.join(tmpDir, 'context');
     fs.mkdirSync(targetDir, { recursive: true });
     fs.mkdirSync(contextDir, { recursive: true });
-    fs.writeFileSync(path.join(contextDir, 'cli-reference.md'), '# CLI');
+    fs.copyFileSync(path.join(TEMPLATES, '..', 'context', 'cli-reference.md'), path.join(contextDir, 'cli-reference.md'));
     fs.writeFileSync(path.join(contextDir, 'custom-notes.md'), '# Custom');
 
     uninstallGovernance(targetDir);

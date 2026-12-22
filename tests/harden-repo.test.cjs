@@ -173,14 +173,38 @@ describe('buildGapTable', () => {
     assert.ok(result.passCount < result.totalCount, 'some settings should fail');
   });
 
-  test('enforce_admins: { enabled: true } detected as FAIL', () => {
+  test('enforce_admins: { enabled: true } is stricter than policy and passes', () => {
     const response = makeCompliantResponse();
     response.enforce_admins = { enabled: true };
     const result = buildGapTable(response, STANDARD_POLICY);
     const enforceGap = result.gaps.find(g => g.setting === 'enforce_admins');
     assert.ok(enforceGap, 'should have enforce_admins gap entry');
-    assert.strictEqual(enforceGap.pass, false, 'enforce_admins=true should fail against policy false');
+    assert.strictEqual(enforceGap.pass, true, 'enforce_admins=true exceeds policy false');
     assert.strictEqual(enforceGap.actual, true, 'actual should be extracted from .enabled');
+  });
+
+  test('settings stricter than the policy are compliant', () => {
+    const response = makeCompliantResponse();
+    response.required_pull_request_reviews.required_approving_review_count = 2;
+    response.required_pull_request_reviews.dismiss_stale_reviews = true;
+    response.required_pull_request_reviews.require_code_owner_reviews = true;
+    response.required_linear_history = { enabled: true };
+    response.restrictions = { users: [{ login: 'admin' }], teams: [], apps: [] };
+    assert.strictEqual(buildGapTable(response, STANDARD_POLICY).allPass, true);
+  });
+
+  test('what --fix produces from a stricter repo audits as compliant', () => {
+    // Round trip: the PUT payload, read back in GET shape, must pass the audit.
+    const { payload } = mergePolicy(makeNonCompliantResponse(), STANDARD_POLICY);
+    const readBack = {
+      ...payload,
+      enforce_admins: { enabled: payload.enforce_admins },
+      allow_force_pushes: { enabled: payload.allow_force_pushes },
+      allow_deletions: { enabled: payload.allow_deletions },
+      required_linear_history: { enabled: payload.required_linear_history },
+    };
+    const result = buildGapTable(readBack, STANDARD_POLICY);
+    assert.deepStrictEqual(result.gaps.filter(g => !g.pass), []);
   });
 
   test('allow_force_pushes: { enabled: true } detected as FAIL', () => {
@@ -242,12 +266,15 @@ describe('mergePolicy', () => {
         { context: 'ci/test', app_id: null },
       ],
     };
-    const { payload } = mergePolicy(current, STANDARD_POLICY);
+    const { payload, warnings } = mergePolicy(current, STANDARD_POLICY);
+    // GET reports "any app" as app_id null; PUT spells it -1.
     assert.deepStrictEqual(
-      payload.required_status_checks.contexts,
-      ['ci/build', 'ci/test'],
-      'should extract contexts from checks array',
+      payload.required_status_checks.checks,
+      [{ context: 'ci/build', app_id: -1 }, { context: 'ci/test', app_id: -1 }],
+      'should keep the checks array',
     );
+    assert.ok(!('contexts' in payload.required_status_checks), 'PUT takes checks or contexts, not both');
+    assert.deepStrictEqual(warnings, []);
   });
 
   test('null current produces valid PUT payload from policy alone', () => {
@@ -301,16 +328,137 @@ describe('mergePolicy', () => {
     assert.ok(warnings[0].includes('No existing status check contexts'), 'warning should mention missing contexts');
   });
 
-  test('policy values override non-compliant current settings', () => {
+  test('policy tightens weaker settings and never loosens stricter ones', () => {
     const current = makeNonCompliantResponse();
     const { payload } = mergePolicy(current, STANDARD_POLICY);
 
-    assert.strictEqual(payload.required_pull_request_reviews.required_approving_review_count, 0);
-    assert.strictEqual(payload.required_pull_request_reviews.dismiss_stale_reviews, false);
+    // Weaker than policy: raised to the policy.
     assert.strictEqual(payload.required_status_checks.strict, true);
-    assert.strictEqual(payload.enforce_admins, false);
     assert.strictEqual(payload.allow_force_pushes, false);
-    assert.strictEqual(payload.required_linear_history, false);
+    // Stricter than policy: kept.
+    assert.strictEqual(payload.required_pull_request_reviews.required_approving_review_count, 2);
+    assert.strictEqual(payload.required_pull_request_reviews.dismiss_stale_reviews, true);
+    assert.strictEqual(payload.required_pull_request_reviews.require_code_owner_reviews, true);
+    assert.strictEqual(payload.enforce_admins, true);
+    assert.strictEqual(payload.required_linear_history, true);
+  });
+
+  test('stricter current approval count is kept', () => {
+    const current = makeCompliantResponse();
+    current.required_pull_request_reviews.required_approving_review_count = 3;
+    const { payload } = mergePolicy(current, STANDARD_POLICY);
+    assert.strictEqual(payload.required_pull_request_reviews.required_approving_review_count, 3);
+
+    const stricterPolicy = structuredClone(STANDARD_POLICY);
+    stricterPolicy.required_pull_request_reviews.required_approving_review_count = 5;
+    assert.strictEqual(
+      mergePolicy(current, stricterPolicy).payload.required_pull_request_reviews.required_approving_review_count,
+      5,
+      'a policy above the current count still raises it',
+    );
+  });
+
+  test('enabled booleans stay enabled, as flat booleans', () => {
+    const current = makeCompliantResponse();
+    current.required_pull_request_reviews.dismiss_stale_reviews = true;
+    current.required_pull_request_reviews.require_code_owner_reviews = true;
+    current.required_pull_request_reviews.require_last_push_approval = true;
+    current.enforce_admins = { enabled: true };
+    current.required_linear_history = { enabled: true };
+    current.required_conversation_resolution = { enabled: true };
+    current.lock_branch = { enabled: true };
+    current.block_creations = { enabled: true };
+    current.allow_fork_syncing = { enabled: false };
+    const { payload } = mergePolicy(current, STANDARD_POLICY);
+
+    assert.strictEqual(payload.required_pull_request_reviews.dismiss_stale_reviews, true);
+    assert.strictEqual(payload.required_pull_request_reviews.require_code_owner_reviews, true);
+    assert.strictEqual(payload.required_pull_request_reviews.require_last_push_approval, true);
+    assert.strictEqual(payload.enforce_admins, true);
+    assert.strictEqual(payload.required_linear_history, true);
+    assert.strictEqual(payload.required_conversation_resolution, true);
+    assert.strictEqual(payload.lock_branch, true);
+    assert.strictEqual(payload.block_creations, true);
+    assert.strictEqual(payload.allow_fork_syncing, false);
+  });
+
+  test('permissive allow_* flags are never turned on', () => {
+    const current = makeCompliantResponse();
+    current.allow_force_pushes = { enabled: true };
+    current.allow_deletions = { enabled: true };
+    const { payload } = mergePolicy(current, STANDARD_POLICY);
+    assert.strictEqual(payload.allow_force_pushes, false);
+    assert.strictEqual(payload.allow_deletions, false);
+
+    // Even a policy that allows them does not loosen a repo that blocks them.
+    const loosePolicy = { ...STANDARD_POLICY, allow_force_pushes: true, allow_deletions: true };
+    const blocked = mergePolicy(makeCompliantResponse(), loosePolicy).payload;
+    assert.strictEqual(blocked.allow_force_pushes, false);
+    assert.strictEqual(blocked.allow_deletions, false);
+  });
+
+  test('fields the policy does not name are carried over in PUT shape', () => {
+    const current = makeCompliantResponse();
+    const actors = {
+      url: 'https://api.github.com/x',
+      users: [{ login: 'octocat', id: 1 }],
+      teams: [{ slug: 'core', id: 2 }],
+      apps: [{ slug: 'release-bot', id: 3 }],
+    };
+    current.required_pull_request_reviews.dismissal_restrictions = actors;
+    current.required_pull_request_reviews.bypass_pull_request_allowances = actors;
+    current.restrictions = actors;
+    const { payload } = mergePolicy(current, STANDARD_POLICY);
+
+    const expected = { users: ['octocat'], teams: ['core'], apps: ['release-bot'] };
+    assert.deepStrictEqual(payload.required_pull_request_reviews.dismissal_restrictions, expected);
+    assert.deepStrictEqual(payload.required_pull_request_reviews.bypass_pull_request_allowances, expected);
+    assert.deepStrictEqual(payload.restrictions, expected);
+  });
+
+  test('checks with app_id are preserved over the legacy contexts list', () => {
+    const current = makeCompliantResponse();
+    current.required_status_checks = {
+      strict: true,
+      contexts: ['ci/build', 'ci/test'],
+      checks: [{ context: 'ci/build', app_id: 15368 }, { context: 'ci/test', app_id: null }],
+    };
+    const { payload } = mergePolicy(current, STANDARD_POLICY);
+    assert.deepStrictEqual(payload.required_status_checks, {
+      strict: true,
+      checks: [{ context: 'ci/build', app_id: 15368 }, { context: 'ci/test', app_id: -1 }],
+    });
+  });
+
+  test('an empty push-restriction list (nobody may push) is kept, not dropped', () => {
+    const current = makeCompliantResponse();
+    current.restrictions = { users: [], teams: [], apps: [] };
+    const { payload } = mergePolicy(current, STANDARD_POLICY);
+    assert.deepStrictEqual(payload.restrictions, { users: [], teams: [], apps: [] });
+  });
+
+  test('null current yields exactly the policy payload', () => {
+    assert.deepStrictEqual(mergePolicy(null, STANDARD_POLICY).payload, {
+      required_pull_request_reviews: {
+        required_approving_review_count: 0,
+        dismiss_stale_reviews: false,
+        require_code_owner_reviews: false,
+      },
+      required_status_checks: { strict: true, contexts: [] },
+      enforce_admins: false,
+      restrictions: null,
+      allow_force_pushes: false,
+      allow_deletions: false,
+      required_linear_history: false,
+    });
+  });
+
+  test('a compliant repo with no extras is sent back unchanged', () => {
+    const { payload } = mergePolicy(makeCompliantResponse(), STANDARD_POLICY);
+    assert.deepStrictEqual(Object.keys(payload).sort(), Object.keys(STANDARD_POLICY).sort());
+    assert.deepStrictEqual(Object.keys(payload.required_pull_request_reviews), [
+      'required_approving_review_count', 'dismiss_stale_reviews', 'require_code_owner_reviews',
+    ]);
   });
 });
 
@@ -323,7 +471,7 @@ describe('normalizeRestrictions via buildGapTable', () => {
     const result = buildGapTable(response, STANDARD_POLICY);
     const restrictionsGap = result.gaps.find(g => g.setting === 'restrictions');
     assert.ok(restrictionsGap, 'should have restrictions gap entry');
-    assert.strictEqual(restrictionsGap.pass, false, 'non-null restrictions should fail vs policy null');
+    assert.strictEqual(restrictionsGap.pass, true, 'push restrictions are stricter than policy null');
     assert.notStrictEqual(restrictionsGap.actual, null, 'actual should be the populated restrictions object, not null');
     assert.deepStrictEqual(
       restrictionsGap.actual,
@@ -337,7 +485,7 @@ describe('normalizeRestrictions via buildGapTable', () => {
     response.restrictions = { users: [], teams: [{ slug: 'admins' }], apps: [] };
     const result = buildGapTable(response, STANDARD_POLICY);
     const restrictionsGap = result.gaps.find(g => g.setting === 'restrictions');
-    assert.strictEqual(restrictionsGap.pass, false, 'non-empty teams should fail vs policy null');
+    assert.strictEqual(restrictionsGap.pass, true, 'push restrictions are stricter than policy null');
     assert.notStrictEqual(restrictionsGap.actual, null);
   });
 
@@ -346,7 +494,7 @@ describe('normalizeRestrictions via buildGapTable', () => {
     response.restrictions = { users: [], teams: [], apps: [{ slug: 'github-actions' }] };
     const result = buildGapTable(response, STANDARD_POLICY);
     const restrictionsGap = result.gaps.find(g => g.setting === 'restrictions');
-    assert.strictEqual(restrictionsGap.pass, false, 'non-empty apps should fail vs policy null');
+    assert.strictEqual(restrictionsGap.pass, true, 'push restrictions are stricter than policy null');
     assert.notStrictEqual(restrictionsGap.actual, null);
   });
 
@@ -652,7 +800,9 @@ exit 2
     assert.strictEqual(out.verified, true);
     assert.strictEqual(out.verifiedPassCount, out.verifiedGaps.length);
     const put = JSON.parse(fs.readFileSync(path.join(dir, 'put.json'), 'utf-8'));
-    assert.strictEqual(put.required_pull_request_reviews.required_approving_review_count, 0);
+    assert.strictEqual(put.required_pull_request_reviews.required_approving_review_count, 2, 'stricter count kept');
+    assert.strictEqual(put.enforce_admins, true, 'enabled protection kept');
+    assert.strictEqual(put.allow_force_pushes, false, 'weaker setting tightened');
     assert.deepStrictEqual(put.required_status_checks.contexts, ['ci/build']);
   });
 
@@ -703,9 +853,12 @@ exit 2
     assert.strictEqual(buildGapTable(flat, STANDARD_POLICY).allPass, true);
   });
 
-  test('mergePolicy converts newer checks format into contexts', () => {
+  test('mergePolicy tolerates checks entries without app_id or as bare strings', () => {
     const cur = makeCompliantResponse();
     cur.required_status_checks = { strict: true, contexts: [], checks: [{ context: 'a' }, 'b'] };
-    assert.deepStrictEqual(mergePolicy(cur, STANDARD_POLICY).payload.required_status_checks.contexts, ['a', 'b']);
+    assert.deepStrictEqual(
+      mergePolicy(cur, STANDARD_POLICY).payload.required_status_checks.checks,
+      [{ context: 'a', app_id: -1 }, { context: 'b', app_id: -1 }],
+    );
   });
 });

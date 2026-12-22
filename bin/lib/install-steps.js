@@ -16,6 +16,7 @@ function cleanupOrphanedFiles(configDir) {
   const orphanedFiles = [
     'hooks/gsd-notify.sh',  // Removed in v1.6.x
     'hooks/statusline.js',  // Renamed to gsd-statusline.js in v1.9.0
+    'hooks/gsd-workflow-guard.js',  // Removed 2026-04-17; would be reported as a stale hook forever
   ];
 
   for (const relPath of orphanedFiles) {
@@ -369,7 +370,7 @@ function warnLeakedClaudePaths(ctx) {
 
 /**
  * Everything after the runtime's commands/skills: core skill, agents, metadata,
- * hooks, manifest, governance, scaffold, leak check. Exits on any copy failure.
+ * hooks, governance, manifest, scaffold, leak check. Exits on any copy failure.
  * @param {object} profile - { convertAgent, keepClaudePaths, agentFileName, installsHooks }
  */
 function installPayload(ctx, profile) {
@@ -379,6 +380,9 @@ function installPayload(ctx, profile) {
   if (profile.installsHooks) {
     installHooks(ctx);
   }
+
+  // Before the failures check below: a partial governance install must exit 1
+  installGovernanceLayer(ctx);
 
   // Clear stale update cache so next session re-evaluates hook versions
   // targetDir is e.g. ~/.claude/get-shit-done/, parent is the config dir
@@ -396,8 +400,6 @@ function installPayload(ctx, profile) {
 
   // Report any backed-up local patches
   reportLocalPatches(ctx.targetDir, ctx.runtime);
-
-  installGovernanceLayer(ctx);
 
   // Scaffold project structure if requested
   if (cliOptions.hasScaffold) {

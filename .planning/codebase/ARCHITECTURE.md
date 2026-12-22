@@ -172,7 +172,7 @@ function install(ctx) {
 
 **Patterns:**
 - CLI: `error(message)` from `core.cjs` exits non-zero.
-- Installer: steps push to `ctx.failures`; `installPayload` exits 1 if any exist. Governance gaps are added to the same list.
+- Installer: steps push to `ctx.failures`; `installPayload` (`bin/lib/install-steps.js`) installs the governance layer, then exits 1 if any failures exist (copy steps or governance gaps), before the manifest is written.
 - Untrusted JSON: `safeJsonParse` in `get-shit-done/bin/lib/security.cjs`.
 - Path safety: `requireSafePath`, `validateShellArg` in `security.cjs`; workstream names are regex-checked in `gsd-tools.cjs`.
 

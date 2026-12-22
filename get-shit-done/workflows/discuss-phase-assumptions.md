@@ -9,6 +9,7 @@ believe based on evidence, and ask the user only to correct what's wrong.
 <available_agent_types>
 Valid GSD subagent types (use exact names — do not fall back to 'general-purpose'):
 - gsd-assumptions-analyzer — Analyzes codebase to surface implementation assumptions
+- gsd-research-orchestrator — Researches flagged topics (external_research step; returns findings, writes no file)
 </available_agent_types>
 
 <downstream_awareness>
@@ -289,11 +290,12 @@ Parse the subagent's response. Extract:
 <step name="external_research">
 **Skip if:** `needs_research` from deep_codebase_analysis is empty.
 
-If research topics were flagged, spawn a general-purpose research agent:
+If research topics were flagged, spawn a gsd-research-orchestrator agent:
 
 ```
-Task(subagent_type="general-purpose", prompt="""
+Task(subagent_type="gsd-research-orchestrator", prompt="""
 Research the following topics for Phase {PHASE}: {phase_name}.
+Return the findings in your response. Do NOT write RESEARCH.md or any other file.
 
 Topics needing research:
 {needs_research_content}

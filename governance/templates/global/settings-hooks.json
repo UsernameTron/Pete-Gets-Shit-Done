@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "INPUT=$(cat); if echo \"$INPUT\" | grep -qE 'git commit' && (git branch --show-current 2>/dev/null | grep -qE '^(main|master)$'); then echo '{\"decision\":\"block\",\"reason\":\"Do not commit directly to main/master. Create a feature branch first: git checkout -b feat/your-feature\"}' >&2; exit 2; fi",
+            "command": "INPUT=$(cat); if printf '%s' \"$INPUT\" | grep -q 'git.*commit'; then T=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || T=\"${CLAUDE_PROJECT_DIR:-.}/.claude/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || { echo \"BLOCKED: gsd git guard is not installed. Reinstall GSD, or remove this hook from settings.json.\" >&2; exit 2; }; printf '%s' \"$INPUT\" | node \"$T\" git-guard branch; fi",
             "statusMessage": "Checking branch safety..."
           }
         ]
@@ -27,7 +27,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "INPUT=$(cat); if echo \"$INPUT\" | grep -qE 'git add.*(state/|context/|\\.DS_Store|__pycache__|outputs/|\\.env[^.]|node_modules)'; then echo '{\"decision\":\"block\",\"reason\":\"Blocked: attempting to stage private/generated files. These should be in .gitignore: state/, context/, .DS_Store, __pycache__/, .env, node_modules/, outputs/\"}' >&2; exit 2; fi",
+            "command": "INPUT=$(cat); if printf '%s' \"$INPUT\" | grep -q 'git.*add'; then T=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || T=\"${CLAUDE_PROJECT_DIR:-.}/.claude/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || { echo \"BLOCKED: gsd git guard is not installed. Reinstall GSD, or remove this hook from settings.json.\" >&2; exit 2; }; printf '%s' \"$INPUT\" | node \"$T\" git-guard private-files; fi",
             "statusMessage": "Checking staged files..."
           }
         ]
@@ -37,7 +37,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "INPUT=$(cat); if echo \"$INPUT\" | grep -q 'git commit'; then MISSING=''; [ ! -f CLAUDE.md ] && MISSING=\"$MISSING CLAUDE.md\"; [ ! -f README.md ] && MISSING=\"$MISSING README.md\"; [ ! -f docs/DEVOPS-HANDOFF.md ] && MISSING=\"$MISSING docs/DEVOPS-HANDOFF.md\"; if [ -n \"$MISSING\" ]; then echo \"{\\\"decision\\\": \\\"block\\\", \\\"reason\\\": \\\"Missing required docs:$MISSING. Create them before committing.\\\"}\" >&2; exit 2; fi; fi",
+            "command": "INPUT=$(cat); if printf '%s' \"$INPUT\" | grep -q 'git.*commit'; then T=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || T=\"${CLAUDE_PROJECT_DIR:-.}/.claude/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || { echo \"BLOCKED: gsd git guard is not installed. Reinstall GSD, or remove this hook from settings.json.\" >&2; exit 2; }; printf '%s' \"$INPUT\" | node \"$T\" git-guard docs; fi",
             "statusMessage": "Checking required docs..."
           }
         ]
@@ -47,7 +47,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "INPUT=$(cat); if echo \"$INPUT\" | grep -q 'git commit' && git rev-parse --git-dir >/dev/null 2>&1; then T=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || T=\"${CLAUDE_PROJECT_DIR:-.}/.claude/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || { echo \"BLOCKED: gsd secret scan is not installed. Reinstall GSD, or remove this hook from settings.json.\" >&2; exit 2; }; node \"$T\" secret-scan --staged >&2 || exit 2; fi",
+            "command": "INPUT=$(cat); if printf '%s' \"$INPUT\" | grep -q 'git.*commit'; then T=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || T=\"${CLAUDE_PROJECT_DIR:-.}/.claude/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || { echo \"BLOCKED: gsd git guard is not installed. Reinstall GSD, or remove this hook from settings.json.\" >&2; exit 2; }; printf '%s' \"$INPUT\" | node \"$T\" git-guard secrets || exit 2; fi",
             "statusMessage": "Scanning for secrets..."
           }
         ]
@@ -57,7 +57,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "INPUT=$(cat); if echo \"$INPUT\" | grep -q 'git add'; then NESTED=$(find . -mindepth 2 -maxdepth 3 -name '.git' -type d 2>/dev/null | head -3); if [ -n \"$NESTED\" ]; then echo '{\"decision\":\"block\",\"reason\":\"WARNING: Nested .git directories found. Remove with rm -rf path/.git\"}' >&2; exit 2; fi; fi",
+            "command": "INPUT=$(cat); if printf '%s' \"$INPUT\" | grep -q 'git.*add'; then T=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || T=\"${CLAUDE_PROJECT_DIR:-.}/.claude/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || { echo \"BLOCKED: gsd git guard is not installed. Reinstall GSD, or remove this hook from settings.json.\" >&2; exit 2; }; printf '%s' \"$INPUT\" | node \"$T\" git-guard nested-repos; fi",
             "statusMessage": "Checking for nested repos..."
           }
         ]
@@ -67,7 +67,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "INPUT=$(cat); if echo \"$INPUT\" | grep -q 'git push'; then DIRTY=$(git status --porcelain 2>/dev/null | wc -l | tr -d ' '); if [ \"$DIRTY\" -gt 0 ]; then echo \"{\\\"decision\\\": \\\"block\\\", \\\"reason\\\": \\\"$DIRTY uncommitted files. Commit before pushing.\\\"}\" >&2; exit 2; fi; fi",
+            "command": "INPUT=$(cat); if printf '%s' \"$INPUT\" | grep -q 'git.*push'; then T=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || T=\"${CLAUDE_PROJECT_DIR:-.}/.claude/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || { echo \"BLOCKED: gsd git guard is not installed. Reinstall GSD, or remove this hook from settings.json.\" >&2; exit 2; }; printf '%s' \"$INPUT\" | node \"$T\" git-guard push-clean; fi",
             "statusMessage": "Pre-push safety check..."
           }
         ]

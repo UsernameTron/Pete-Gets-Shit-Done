@@ -303,6 +303,129 @@ describe('installGovernance', () => {
   });
 });
 
+// ─── context guides: user edits survive install and uninstall ───────────────
+
+describe('governance context guides', () => {
+  let tmpDir, claudeDir, guide;
+  const REPO_ROOT = path.join(__dirname, '..');
+  const TEMPLATE = fs.readFileSync(path.join(REPO_ROOT, 'governance', 'templates', 'context', 'cli-reference.md'), 'utf8');
+
+  /** Run fn and return what it printed. */
+  function captureLog(fn) {
+    const lines = [];
+    const original = console.log;
+    console.log = (...args) => lines.push(args.join(' '));
+    try { fn(); } finally { console.log = original; }
+    return lines.join('\n');
+  }
+
+  /** A package source in the temp dir whose templates a test can change. */
+  function packageCopy() {
+    const src = path.join(tmpDir, 'pkg');
+    copyDirRecursive(path.join(REPO_ROOT, 'governance', 'templates'), path.join(src, 'governance', 'templates'));
+    return src;
+  }
+
+  beforeEach(() => {
+    tmpDir = createTempDir();
+    claudeDir = path.join(tmpDir, '.claude');
+    guide = path.join(claudeDir, 'context', 'cli-reference.md');
+    fs.mkdirSync(claudeDir, { recursive: true });
+  });
+
+  afterEach(() => {
+    cleanup(tmpDir);
+  });
+
+  test('uninstall survives record keys that are not guide files', () => {
+    installGovernance(claudeDir, REPO_ROOT, true);
+    const recordPath = path.join(claudeDir, 'gsd-governance-hooks.json');
+    const record = JSON.parse(fs.readFileSync(recordPath, 'utf8'));
+    fs.mkdirSync(path.join(claudeDir, 'context', 'sub'));
+    record.context = { ...record.context, '..': 'x', sub: 'x' };
+    fs.writeFileSync(recordPath, JSON.stringify(record));
+
+    captureLog(() => uninstallGovernance(claudeDir));
+    assert.ok(!fs.existsSync(guide), 'the stock guide is still removed');
+    assert.ok(fs.existsSync(path.join(claudeDir, 'context', 'sub')), 'the directory is left alone');
+  });
+
+  test('reinstall keeps a guide the user edited, and says so', () => {
+    installGovernance(claudeDir, REPO_ROOT, true);
+    fs.writeFileSync(guide, TEMPLATE + '\n## My notes\n');
+
+    const out = captureLog(() => installGovernance(claudeDir, REPO_ROOT, true));
+
+    assert.equal(fs.readFileSync(guide, 'utf8'), TEMPLATE + '\n## My notes\n');
+    assert.match(out, /Kept .*cli-reference\.md \(differs from the governance template\)/);
+  });
+
+  test('reinstall upgrades an unedited guide when the template changes, and restores a missing one', () => {
+    const src = packageCopy();
+    installGovernance(claudeDir, src, true);
+    const hooksGuide = path.join(claudeDir, 'context', 'hooks-guide.md');
+    fs.writeFileSync(hooksGuide, 'my hooks notes');
+    fs.unlinkSync(path.join(claudeDir, 'context', 'subagent-guide.md'));
+
+    fs.writeFileSync(path.join(src, 'governance', 'templates', 'context', 'cli-reference.md'), '# CLI v2\n');
+    fs.writeFileSync(path.join(src, 'governance', 'templates', 'context', 'hooks-guide.md'), '# Hooks v2\n');
+    installGovernance(claudeDir, src, true);
+
+    assert.equal(fs.readFileSync(guide, 'utf8'), '# CLI v2\n', 'unedited guide follows the template');
+    assert.equal(fs.readFileSync(hooksGuide, 'utf8'), 'my hooks notes', 'edited guide is kept');
+    assert.ok(fs.existsSync(path.join(claudeDir, 'context', 'subagent-guide.md')), 'missing guide is installed');
+
+    // The upgraded guide is still recognised as unedited on the next change
+    fs.writeFileSync(path.join(src, 'governance', 'templates', 'context', 'cli-reference.md'), '# CLI v3\n');
+    installGovernance(claudeDir, src, true);
+    assert.equal(fs.readFileSync(guide, 'utf8'), '# CLI v3\n');
+  });
+
+  test('install made before guides were recorded: a differing guide is kept', () => {
+    fs.mkdirSync(path.dirname(guide), { recursive: true });
+    fs.writeFileSync(guide, '# CLI from an older GSD, or edited\n');
+
+    installGovernance(claudeDir, REPO_ROOT, true);
+
+    assert.equal(fs.readFileSync(guide, 'utf8'), '# CLI from an older GSD, or edited\n');
+  });
+
+  test('uninstall removes unedited guides and keeps an edited one with a warning', () => {
+    installGovernance(claudeDir, REPO_ROOT, true);
+    fs.writeFileSync(guide, 'my notes');
+
+    const out = captureLog(() => uninstallGovernance(claudeDir));
+
+    assert.equal(fs.readFileSync(guide, 'utf8'), 'my notes');
+    assert.match(out, /Kept .*cli-reference\.md \(differs from the governance template\)/);
+    assert.deepStrictEqual(fs.readdirSync(path.join(claudeDir, 'context')), ['cli-reference.md']);
+  });
+
+  test('uninstall removes an unedited guide from an older template, and the empty context dir', () => {
+    const src = packageCopy();
+    for (const f of fs.readdirSync(path.join(src, 'governance', 'templates', 'context'))) {
+      fs.writeFileSync(path.join(src, 'governance', 'templates', 'context', f), '# older ' + f);
+    }
+    installGovernance(claudeDir, src, true);
+
+    uninstallGovernance(claudeDir);
+
+    assert.ok(!fs.existsSync(path.join(claudeDir, 'context')), 'context dir removed once empty');
+  });
+
+  test('global uninstall leaves same-named files in the parent context dir alone', () => {
+    installGovernance(claudeDir, REPO_ROOT, true);
+    const homeGuide = path.join(tmpDir, 'context', 'cli-reference.md');
+    fs.mkdirSync(path.dirname(homeGuide), { recursive: true });
+    fs.writeFileSync(homeGuide, '# My own CLI notes, nothing to do with GSD\n');
+
+    uninstallGovernance(claudeDir);
+
+    assert.equal(fs.readFileSync(homeGuide, 'utf8'), '# My own CLI notes, nothing to do with GSD\n');
+    assert.ok(!fs.existsSync(guide), 'the guide GSD installed is removed');
+  });
+});
+
 // ─── scaffoldProject ────────────────────────────────────────────────────────
 
 describe('scaffoldProject', () => {
