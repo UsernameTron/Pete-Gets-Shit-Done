@@ -121,12 +121,24 @@ describe('uninstallGovernance', () => {
     const targetDir = path.join(tmpDir, '.claude');
     fs.mkdirSync(targetDir, { recursive: true });
     // Create governance CLAUDE.md in parent
-    fs.writeFileSync(path.join(tmpDir, 'CLAUDE.md'),
-      '# Global Claude Code Configuration\n\nUse gsd commands for planning.');
+    fs.copyFileSync(path.join(__dirname, '..', 'governance', 'templates', 'global', 'CLAUDE.md'), path.join(tmpDir, 'CLAUDE.md'));
 
     uninstallGovernance(targetDir);
 
     assert.ok(!fs.existsSync(path.join(tmpDir, 'CLAUDE.md')), 'CLAUDE.md should be removed');
+  });
+
+  test('preserves a customized CLAUDE.md that still carries the governance signature', () => {
+    const targetDir = path.join(tmpDir, '.claude');
+    fs.mkdirSync(targetDir, { recursive: true });
+    const template = fs.readFileSync(path.join(__dirname, '..', 'governance', 'templates', 'global', 'CLAUDE.md'), 'utf8');
+    fs.writeFileSync(path.join(targetDir, 'CLAUDE.md'), template + '\n## My own rules\n');
+    fs.writeFileSync(path.join(tmpDir, 'CLAUDE.md'), '# Global Claude Code Configuration\n\nUse gsd commands for planning.');
+
+    uninstallGovernance(targetDir);
+
+    assert.ok(fs.existsSync(path.join(targetDir, 'CLAUDE.md')), 'customized global CLAUDE.md must survive uninstall');
+    assert.ok(fs.existsSync(path.join(tmpDir, 'CLAUDE.md')), 'signature-only CLAUDE.md must survive uninstall');
   });
 
   test('preserves non-GSD CLAUDE.md', () => {
