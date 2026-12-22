@@ -82,6 +82,19 @@ describe('workflow.discuss_mode config', () => {
     }
   });
 
+  test('discuss workflows spawn dedicated agent types, never general-purpose', () => {
+    for (const [file, agent] of [
+      ['discuss-phase.md', 'gsd-advisor-researcher'],
+      ['discuss-phase-assumptions.md', 'gsd-research-orchestrator'],
+    ]) {
+      const workflow = fs.readFileSync(
+        path.join(__dirname, '..', 'get-shit-done', 'workflows', file), 'utf8'
+      );
+      assert.ok(!/subagent_type="general-purpose"/.test(workflow), `${file} spawns general-purpose`);
+      assert.ok(workflow.includes(`subagent_type="${agent}"`), `${file} must spawn ${agent}`);
+    }
+  });
+
   test('assumptions workflow produces same CONTEXT.md sections', () => {
     const workflow = fs.readFileSync(
       path.join(__dirname, '..', 'get-shit-done', 'workflows', 'discuss-phase-assumptions.md'), 'utf8'
