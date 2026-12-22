@@ -47,7 +47,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "INPUT=$(cat); if echo \"$INPUT\" | grep -q 'git commit'; then SECRETS=$(git diff --cached --diff-filter=ACM -S 'sk-ant-\\|sk-proj-\\|ghp_\\|hf_\\|api_key\\|API_KEY\\|PRIVATE_KEY\\|SECRET_KEY\\|password' 2>/dev/null | head -5); if [ -n \"$SECRETS\" ]; then echo '{\"decision\":\"block\",\"reason\":\"BLOCKED: Possible secrets/API keys detected in staged files.\"}' >&2; exit 2; fi; fi",
+            "command": "INPUT=$(cat); if echo \"$INPUT\" | grep -q 'git commit'; then SECRETS=$(git diff --cached --diff-filter=ACM -U0 --no-color 2>/dev/null | grep '^+' | grep -v '^+++ ' | grep -E 'sk-ant-|sk-proj-|ghp_|hf_|api_key|API_KEY|PRIVATE_KEY|SECRET_KEY|password' | head -5); if [ -n \"$SECRETS\" ]; then echo '{\"decision\":\"block\",\"reason\":\"BLOCKED: Possible secrets/API keys detected in staged files.\"}' >&2; exit 2; fi; fi",
             "statusMessage": "Scanning for secrets..."
           }
         ]

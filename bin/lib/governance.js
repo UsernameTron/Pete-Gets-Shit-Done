@@ -31,6 +31,32 @@ function validateGsdPrefixAgents(targetAgentsDir, sourceAgentsDir) {
 // was never installed, so it re-adds neither.
 const HOOK_RECORD = 'gsd-governance-hooks.json';
 
+// Stock template commands replaced by a fix. A settings.json entry that still
+// holds the old command exactly (never edited by the user) is upgraded in
+// place; an edited one is left alone, like any other edited hook.
+const RETIRED_HOOK_COMMANDS = {
+  // Secret scan: git diff -S searched for the whole alternation as one literal
+  // string, so it never matched. -S also counts occurrences, so editing a value
+  // on a line that already named a key slipped through; scan added lines instead.
+  "INPUT=$(cat); if echo \"$INPUT\" | grep -q 'git commit'; then SECRETS=$(git diff --cached --diff-filter=ACM -S 'sk-ant-\\|sk-proj-\\|ghp_\\|hf_\\|api_key\\|API_KEY\\|PRIVATE_KEY\\|SECRET_KEY\\|password' 2>/dev/null | head -5); if [ -n \"$SECRETS\" ]; then echo '{\"decision\":\"block\",\"reason\":\"BLOCKED: Possible secrets/API keys detected in staged files.\"}' >&2; exit 2; fi; fi":
+    (cmd) => cmd.replace("-S 'sk-ant-\\|sk-proj-\\|ghp_\\|hf_\\|api_key\\|API_KEY\\|PRIVATE_KEY\\|SECRET_KEY\\|password' 2>/dev/null",
+      "-U0 --no-color 2>/dev/null | grep '^+' | grep -v '^+++ ' | grep -E 'sk-ant-|sk-proj-|ghp_|hf_|api_key|API_KEY|PRIVATE_KEY|SECRET_KEY|password'"),
+};
+
+// Upgrade retired stock commands in settings to their fixed form.
+function upgradeRetiredHooks(settings) {
+  let upgraded = false;
+  for (const entries of Object.values(settings.hooks || {})) {
+    for (const entry of entries) {
+      for (const h of entry.hooks || []) {
+        const fix = h.command && RETIRED_HOOK_COMMANDS[h.command];
+        if (fix) { h.command = fix(h.command); upgraded = true; }
+      }
+    }
+  }
+  return upgraded;
+}
+
 function hookKey(event, entry) {
   const commands = (entry.hooks || []).map(h => h.command || '').join('\n');
   return crypto.createHash('sha256').update(`${event}\n${commands}`).digest('hex');
@@ -48,7 +74,7 @@ function mergeGovernanceJson(settingsPath, governanceJsonPath, label) {
 
   const governance = JSON.parse(fs.readFileSync(governanceJsonPath, 'utf8'));
   const settings = readSettings(settingsPath);
-  let changed = false;
+  let changed = upgradeRetiredHooks(settings);
 
   const recordPath = path.join(path.dirname(settingsPath), HOOK_RECORD);
   const hasRecord = fs.existsSync(recordPath);
