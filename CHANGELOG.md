@@ -51,6 +51,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Verified counts:** 67 commands, 17 agents, 33 skills, 593 test suites, 2,921 assertions, 91.73% statement / 83.27% branch / 97.62% function coverage
 
 ### Changed
+- **Docs corrected to match code**: new `docs/HOW-GSD-WORKS.md` backend process reference; existing docs, AGENTS.md agent list and tool permissions brought in line with the code and workflows (b51c2d6, #94; 631ada4, #95; b4d8df7, #97; 3a3e1d7, #98; 24198a4, #99)
+- **cross-spawn 7.0.6 → 7.1.2**: dev dependency bump (8a43376, #93)
 - **Branch-coverage tests** — 90 tests for `harden-repo.cjs` (fake `gh`, no network), `profile-pipeline.cjs`, `install-steps.js`, `attribution.js`, `toml.js`; overall 95.71% lines / 86.48% branches
 - **CI enforces coverage floors** — new `npm run coverage:check` (90% overall / 80% per file / 95% `security.cjs`) runs on the full-suite legs; `test:coverage:full` now emits `json-summary`, so the "Generate coverage report" job summary finally renders (it always skipped for lack of `coverage-summary.json`)
 - **Doc-drift checker widened** — 4 new metrics (total hooks, Code Factory skills, MCP skills, plugin subagents), 3 new claims on existing metrics, and a two-way README skill-table check (every listed skill exists on disk, every skill on disk is listed); 36 claims checked, up from 19
@@ -75,6 +77,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Governance secret-scan hook never blocked anything**: it ran `git diff -S 'a\|b'`, which git read as one literal string, so a staged `API_KEY` passed. It now scans the staged diff's added lines, which also catches a placeholder replaced by a real value on an existing line. A reinstall upgrades the old stock command in place (an edited one is left alone). New tests run the hook against staged fake secrets
 - **`--uninstall` deleted a customized `CLAUDE.md`**: any `CLAUDE.md` containing `Global Claude Code Configuration` and `gsd` was removed, including a user's own global file. It now removes the file only when it is byte-identical to the governance template
 - **`.github/dependabot.yml` was invalid YAML**: over-indented keys from line 4; re-indented
+- **`audit-uat` no longer fails on a project without `.planning/phases/`**: it reports the leg as skipped, so `/gsd:confidence` stops reporting BLOCKED for milestone-layout and parked projects; the doc-drift check no longer reinstalls GSD (40f539f, #92)
 - **`/gsd:harden-repo` misread missing access as no protection**: any HTTP 404 from the protection endpoint was taken as "branch not protected", but GitHub also returns 404 Not Found when the caller is not a repo admin or `gh` is not logged in. Now only GitHub's "Branch not protected" reply counts as unprotected; any other 404 stops with an admin-access error, so `--fix` cannot overwrite protection it could not read
 - **`/gsd:checkpoint` recorded the wrong phase**: it used the milestone name as the phase name and did not read `Phase: phase-01` lines, so it wrote phase 0. It now reads the phase number and name from that line and never falls back to the milestone name
 - **`gsd-dependency-auditor` description**: it said `/gsd:new-project` runs it; it is run by `/gsd:audit-deps` and the `quality-sweep` workflow
