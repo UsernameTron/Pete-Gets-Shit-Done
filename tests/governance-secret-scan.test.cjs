@@ -96,6 +96,12 @@ describe('governance secret-scan hook', { skip: IS_WINDOWS }, () => {
     assert.equal(run(command).status, 2);
   });
 
+  test('blocks a secret that follows a NUL byte on the same line', () => {
+    fs.writeFileSync(path.join(repo, 'blob.bin'), Buffer.from('x\0password=hunter2\n', 'binary'));
+    execFileSync('git', ['add', '.'], { cwd: repo });
+    assert.equal(run(command).status, 2);
+  });
+
   test('allows a commit with no secrets staged', () => {
     fs.writeFileSync(path.join(repo, 'notes.md'), 'hello\n');
     execFileSync('git', ['add', '.'], { cwd: repo });
