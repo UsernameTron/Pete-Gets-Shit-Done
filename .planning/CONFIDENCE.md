@@ -1,32 +1,30 @@
 ---
-verdict: SHIP-READY
+verdict: FIX-FIRST
 score: n/a
-generated: 2026-10-26
+generated: 2026-12-22
 ---
 # Confidence Report
 
-Re-run after the reliability sweep (`fix/reliability-sweep-2026-10-26`). The first run of the day was BLOCKED (agents BLOCK, deps FLAG); every finding is now fixed or resolved. No executed phases in v3.1 CONDUCTOR (status: planning), so there are no 4D phase scores.
+Swept on `a5fb02d`, then re-measured after PR #104 merged (`fa06a61`). v3.1 CONDUCTOR is still in planning, with no executed phases, so there are no 4D phase scores.
 
 | Leg | Surface | Result | Detail |
 |-----|---------|--------|--------|
-| 1 | Planning health | PASS | `validate health`: healthy, 0 errors / 0 warnings; UAT audit 0 items; validate-phase skipped (no executed phase) |
-| 2 | Quality audits | PASS | 0 blocking / 0 warnings — deps PASS (`npm audit` 0 vulnerabilities, brace-expansion 5.0.12); agents: deterministic re-check of every frontmatter and tool/permission rule → 0 BLOCK / 0 FLAG (LLM re-audit needs a fresh session; see `.planning/ecosystem/ECOSYSTEM-REPORT.md` note) |
-| 3 | Build/test/lint | PASS | `build:hooks` clean; 3,072/3,072 tests (617 suites); 95.71% lines / 86.48% branches; `coverage:check` (90 / 80 per file / 95 security) PASS; doc-drift 36/36; doc links valid; governance shell tests pass; lint not configured |
-| 4 | Codebase map | PASS | All 7 `.planning/codebase/*.md` regenerated today; CONCERNS.md updated with the sweep's resolutions |
-| 5 | Docs | PASS | clean — drift 36/36 after the widened checker; CHANGELOG, CLAUDE.md, PROJECT.md, DEVOPS-HANDOFF, README synced |
-| 6 | Repo cleanliness | PASS | 0 untracked, 0 gone branches, 0 tracked files > 5 MB, 0 orphans, 0 debug files; 0 TODO/FIXME markers in source — the 50 grep hits are documentation examples about TODO detection (info only) |
+| 1 | Planning health | PASS | `validate health`: healthy, 0 errors, 0 warnings |
+| 2 | Quality audits | WARN | 0 blocking / 1 warning. Deps FLAG: 5 moderate advisories, all dev-only (semver, glob, minimatch through c8 > test-exclude), 2 stale. Agents PASS: 17/17, 0 findings. UAT: 0 items. validate-phase skipped (no executed phase) |
+| 3 | Build/test/lint | PASS | 3,102/3,102 tests (619 suites); 95.74% lines / 86.42% branches; `coverage:check` PASS; doc-drift 36/36; doc links valid; lint not configured |
+| 4 | Codebase map | PASS | All 7 `.planning/codebase/*.md` regenerated; CONCERNS.md and INTEGRATIONS.md updated for PR #104 |
+| 5 | Docs | PASS | Drift fixed: PROJECT.md stats, CLAUDE.md verified date, CHANGELOG (#92 to #99 entries) |
+| 6 | Repo cleanliness | WARN | 0 untracked, 0 gone branches, 0 files > 5 MB, 0 orphans, 0 debug files; 71 TODO/FIXME/XXX grep hits (info only) |
 
-## What changed since the BLOCKED run
+## Fixed in PR #104
 
-1. `gsd-dependency-auditor` read-only contradiction fixed; `gsd-ecosystem-auditor` rules scoped (Bash/Edit, MCP server grants, read-only, `disallowedTools`) and its drift normalization made install-safe (the installer had turned it into a no-op).
-2. brace-expansion 5.0.12 — 4 advisories cleared.
-3. CLAUDE.md Architecture rewritten to the real tree.
-4. Uninstall now removes cost-tracker / config-protection / spawn-tracker registrations (regression-tested).
-5. Doc-drift checker: 13 metrics / 36 claims plus a two-way README skill-table check.
-6. CI: coverage floors enforced, coverage summary renders, `security` scan is a required check (6 total).
-7. 90 new branch-coverage tests (harden-repo, profile-pipeline, install-steps, attribution, toml).
+- Governance secret-scan hook never matched (now scans added lines; reinstall upgrades the old command in place)
+- `--uninstall` deleted a customized `CLAUDE.md` (now only a byte-identical template copy)
+- `.github/dependabot.yml` was invalid YAML
 
-## Open (non-blocking)
+## Ranked fixes
 
-- P3 `parseTomlKeyPath` accepts a trailing dot (`bin/lib/toml.js`) — see CONCERNS.md.
-- P3 `init.cjs` / `core.cjs` size; branch coverage is not gated (line floors are).
+1. **Update paths install upstream npm over this fork** (Leg 4, CONCERNS P1). `get-shit-done/workflows/update.md` runs `npx -y get-shit-done-cc@latest`, `/gsd:update` is installed in `~/.claude/commands/gsd/`, and `hooks/gsd-check-update.js` looks for the fork at `~/projects/Pete-Gets-Shit-Done`, which does not exist, so it falls back to npm. Fix: record the clone path at install time, drop the npm fallback, and make update a pull plus reinstall.
+2. **Dev-dependency advisories** (Leg 2). `npm update semver glob` clears two; minimatch and glob need a `package.json` `overrides` entry, then `npm test` and `npm run test:coverage`. Do not run `npm audit fix --force` (it downgrades c8).
+3. **Secret scan cannot see `git commit -a` or pathspec commits** (follow-up to PR #104). Move the scan into a tested script run as a git pre-commit hook.
+4. **TODO markers** (Leg 6, info). 71 grep hits outside `.planning/`; many are documentation about TODO detection.

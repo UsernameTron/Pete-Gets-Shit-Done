@@ -1,6 +1,6 @@
 # Testing Patterns
 
-**Analysis Date:** 2026-10-26
+**Analysis Date:** 2026-12-22
 
 Live counts: run `npm test` (do not copy numbers into docs; `scripts/check-doc-drift.cjs` guards the ones in `CLAUDE.md`/`README.md`).
 
@@ -9,7 +9,7 @@ Live counts: run `npm test` (do not copy numbers into docs; `scripts/check-doc-d
 **Runner:**
 - Node built-in `node:test`. No Jest/Vitest config. Requires Node >= 20.
 - `scripts/run-tests.cjs` lists `tests/*.test.cjs` (non-recursive, sorted) and spawns `node --test <files>`. Glob resolution is in JS so it works on Windows. Subdirectories such as `tests/e2e/` are NOT part of `npm test`.
-- Hermetic sandbox: the runner sets `HOME` and `USERPROFILE` to a throwaway temp dir and blanks `CLAUDE_CONFIG_DIR`, so installer tests never touch the real `~/.claude`. Keep any new test that runs the installer or hooks compatible with this (never read the real home).
+- Hermetic sandbox: the runner sets `HOME` and `USERPROFILE` to a throwaway temp dir and blanks `CLAUDE_CONFIG_DIR`, so installer tests never touch the real `~/.claude`. Running a file directly with `node --test` skips this; tests that run the installer or hooks must set their own sandbox `HOME`.
 - `scripts/run-e2e-tests.cjs` runs `tests/e2e/*.test.cjs`; `--smoke` restricts to `tests/e2e/*.smoke.test.cjs`.
 
 **Assertion library:** `node:assert` (`assert.strictEqual`, `assert.ok`, `assert.deepStrictEqual`, `assert.match`) or `node:assert/strict` (newer files, hooks, e2e).
@@ -19,9 +19,10 @@ Live counts: run `npm test` (do not copy numbers into docs; `scripts/check-doc-d
 npm test                      # full unit/integration suite
 npm run test:coverage         # c8, text + json reporters
 npm run test:coverage:full    # adds lcov (used by CI)
+npm run coverage:check        # enforce thresholds on the last coverage run
 npm run test:e2e              # tests/e2e/*
 npm run test:e2e:smoke        # smoke subset
-node --test tests/phase.test.cjs   # single file
+node --test tests/phase.test.cjs   # single file (not HOME-sandboxed; see below)
 ```
 
 ## Test File Organization
@@ -88,7 +89,7 @@ assert.equal(result.exitCode, 2);   // 2 = block, 0 = allow
 
 ## Mocking
 
-**Framework:** none; no sinon/jest. Mocking is rare and manual: save the original, replace, restore in `afterEach`.
+**Framework:** none; no sinon/jest. Mocking is rare and manual: save the original, replace, restore in `afterEach`. Manual patches appear mainly in `tests/core.test.cjs`, `tests/commands.test.cjs`, `tests/workstream.test.cjs` and `tests/build-hooks.test.cjs`.
 
 ```javascript
 beforeEach(() => {
@@ -120,15 +121,24 @@ afterEach(() => { global.fetch = origFetch; fs.writeSync = origWriteSync; });
 **Tool:** `c8` configured in `.c8rc.json`.
 - Included: `get-shit-done/bin/lib/*.cjs`, `get-shit-done/bin/gsd-tools.cjs`, `bin/install.js`, `bin/lib/**/*.js`, `hooks/*.js`, `scripts/build-hooks.js`, `.claude/hooks/lesson-capture-gate.cjs`, `scripts/validate-doc-links.cjs`, `scripts/check-doc-drift.cjs`.
 - Excluded: `hooks/dist/**`, `tests/**`. `all: true` counts untested files.
-- Targets (project policy in `CLAUDE.md`): 90% overall, 80% per module, 95% for security-critical modules (`security.cjs`, input validation). `scripts/ci-coverage-report.sh` warns below an 80% line threshold (`THRESHOLD=80`) and summarizes `coverage/coverage-summary.json`.
+- Thresholds (`npm run coverage:check`, line coverage): 90% overall, 80% per file, 95% for `get-shit-done/bin/lib/security.cjs`. `scripts/ci-coverage-report.sh` is advisory only (warns below 80% overall, always exits 0).
 - Check per-module numbers, not just the total.
-- CI (`.github/workflows/test.yml`): ubuntu Node 20 and 22 run the full coverage suite; macOS Node 22 runs the reduced `test:coverage`. `scripts/check-doc-drift.cjs` runs in the `test` job (needs coverage run within the last hour). The `governance` and `docs-integrity` jobs are separate required checks.
+- CI (`.github/workflows/test.yml`, `npm ci`, `fail-fast`, 10-minute timeout): ubuntu Node 20 and 22 run `test:coverage:full` then `coverage:check`; macOS Node 22 runs the same tests via `test:coverage` with no threshold step. `scripts/check-doc-drift.cjs` runs on ubuntu/22 only (needs a coverage run within the last hour). `governance` (runs `governance/tests/test_*.sh`), `docs-integrity` and `security` (`security-scan.yml`) are separate jobs. CI does not run `npm run test:e2e`.
 
 ## Test Types
 
 **Unit / module tests:** call lib functions or the CLI per command (`tests/phase.test.cjs`, `state`, `roadmap`, `milestone`, `config`, `frontmatter`, `security`).
 
-**Structural/contract tests:** assert repo invariants, e.g. `tests/architecture.test.cjs` (layer boundaries by scanning `require()` calls), `tests/hook-registration-contract.test.cjs`, `tests/agent-frontmatter.test.cjs`, `tests/enforcement-contracts.test.cjs`, `tests/claude-md.test.cjs`, `tests/check-doc-drift.test.cjs`.
+**Structural/contract tests:** assert repo invariants, e.g. `tests/architecture.test.cjs` (layer boundaries by scanning `require()` calls), `tests/command-registration.test.cjs`, `tests/hook-registration-contract.test.cjs`, `tests/agent-frontmatter.test.cjs`, `tests/enforcement-contracts.test.cjs`, `tests/claude-md.test.cjs`, `tests/check-doc-drift.test.cjs`.
+
+**Workflow snippet tests:** `tests/workflow-shell-snippets.test.cjs` extracts a `bash` block from `get-shit-done/workflows/*.md` by marker string and runs it in a temp project with stub `npx`/`npm` on `PATH`:
+```javascript
+const gate = () => `REGRESSION_FILES=(a.test.js b.test.js)\n${snippet('execute-phase.md', '"${REGRESSION_FILES[@]}"')}`;
+test('regression gate picks the runner the project uses', { skip: isWindows }, () => { /* ... */ });
+```
+Delete `env.NODE_TEST_CONTEXT` before spawning a nested `node --test`.
+
+**Pure logic for external APIs:** keep decision logic in exported pure functions and test them with fabricated response objects instead of mocking the CLI, as `tests/harden-repo.test.cjs` does for `buildGapTable` and `mergePolicy` from `get-shit-done/bin/lib/harden-repo.cjs` (GitHub API shapes).
 
 **Security tests:** `tests/security.test.cjs`, `tests/security-hardening-v2.2.test.cjs`, `tests/prompt-injection-scan.test.cjs`, `tests/security-scan.test.cjs`, and per-hook suites (`prompt-guard-hook`, `config-protection-hook`, `cost-tracker-hook`, `context-monitor-hook`).
 
@@ -152,16 +162,19 @@ assert.ok(!result.safe);
 assert.ok(result.error.includes('escapes allowed directory'));
 ```
 
+**Platform skips:** use the options object for shell-dependent tests: `describe('secret-scan.sh', { skip: IS_WINDOWS }, ...)` (`tests/security-scan.test.cjs`). Permission tests skip when running as root (`tests/install-lib-branches.test.cjs`).
+
 **Async:** declare `test('...', async () => { await cmdWebsearch(...); })`; restore globals in `afterEach`.
 
 ## Adding Tests
 
 - New lib module or command: create `tests/<module>.test.cjs`, use `runGsdTools` with `createTempProject`.
-- New hook: `tests/<hook>-hook.test.cjs` using `runHook`; cover allow, block, and malformed stdin.
+- New hook: `tests/<hook>-hook.test.cjs` using `runHook`; cover allow, block, and malformed stdin (which must exit 0).
+- New command or workflow bash block: keep `tests/command-registration.test.cjs` passing; add a case to `tests/workflow-shell-snippets.test.cjs` for branching shell logic.
 - New installer behaviour: add cases to `tests/install-cli-matrix.test.cjs` or a new `install-*.test.cjs`; always sandbox `HOME`.
 - New module under `get-shit-done/bin/lib/`: check it fits a layer in `tests/architecture.test.cjs` (unlisted files are Layer 3).
 - Add new source paths to `.c8rc.json` `include` if they sit outside the existing globs.
 
 ---
 
-*Testing analysis: 2026-10-26*
+*Testing analysis: 2026-12-22*
