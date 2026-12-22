@@ -56,6 +56,12 @@ Last activity: 2026-07-17 — M06/CONDUCTOR reconciled into planning docs as v3.
 - Env gotchas: `gh auth switch -u UsernameTron` before any push/PR; verify branch deletion with `git ls-remote` after `gh pr merge --delete-branch`.
 - Branch protection on `main`: 6 required checks (3 test matrix legs + governance + docs-integrity + security). Doc gates before doc/count changes: `check-doc-drift.cjs` (needs fresh coverage run) + `validate-doc-links.cjs`.
 
+### Quick Tasks Completed
+
+| # | Description | Date | Commit | Directory |
+|---|-------------|------|--------|-----------|
+| 261222-g39 | Fork-only update path: record clone at install, no npm fallback, update = pull plus reinstall | 2026-12-22 | a48e48d | [261222-g39-fix-the-update-path-record-clone-path-at](./quick/261222-g39-fix-the-update-path-record-clone-path-at/) |
+
 ## Milestone History
 
 | Version | Name | Phases | Plans | Shipped |
