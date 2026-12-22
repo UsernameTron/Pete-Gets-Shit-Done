@@ -225,6 +225,10 @@ async function main() {
     error(`Invalid --cwd: ${cwd}`);
   }
 
+  // Git-index commands must act on the repository they were invoked in, not
+  // on the main worktree or the nearest .planning/ project resolved below.
+  invocationCwd = cwd;
+
   // Resolve worktree root: in a linked worktree, .planning/ lives in the main worktree.
   // However, in monorepo worktrees where the subdirectory itself owns .planning/,
   // skip worktree resolution — the CWD is already the correct project root.
@@ -518,12 +522,15 @@ const VERIFY_SUBCOMMANDS = {
 
 // ─── harden-repo / skills / history ──────────────────────────────────────────
 
+// The directory the CLI was run from (or --cwd), before worktree and project-root resolution.
+let invocationCwd = process.cwd();
+
 function handleHardenRepo(args, cwd, raw) {
   const hardenRepo = require('./lib/harden-repo.cjs');
   const flags = parseNamedArgs(args, ['branch'], ['fix', 'dry-run', 'hooks']);
   if (flags.hooks) {
     // Local only: no GitHub access needed, so it runs before the gh preflight.
-    const result = require('./lib/secret-scan.cjs').installHook(cwd);
+    const result = require('./lib/secret-scan.cjs').installHook(invocationCwd);
     require('./lib/core.cjs').output(result, raw, result.installed ? result.hookFile : result.reason);
     return;
   }
@@ -536,7 +543,7 @@ function handleHardenRepo(args, cwd, raw) {
 
 function handleSecretScan(args, cwd, raw) {
   const flags = parseNamedArgs(args, [], ['staged']);
-  require('./lib/secret-scan.cjs').cmdSecretScan(cwd, { staged: flags.staged }, raw);
+  require('./lib/secret-scan.cjs').cmdSecretScan(invocationCwd, { staged: flags.staged }, raw);
 }
 
 function handleSkillQuery(args, cwd, raw) {

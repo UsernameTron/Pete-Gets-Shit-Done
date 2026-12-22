@@ -156,6 +156,37 @@ describe('staged secret scan', () => {
       assert.ok(!fs.existsSync(path.join(repo, 'custom-hooks')));
     });
 
+    test('scans the linked worktree it runs in, not the main worktree', () => {
+      commitBaseline();
+      installHook(repo);
+      const wt = repo + '-wt';
+      git('worktree', 'add', '-q', wt, '-b', 'side');
+      try {
+        fs.appendFileSync(path.join(wt, 'base.txt'), SECRET_LINE);
+        const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qam', 'in worktree'], { cwd: wt, encoding: 'utf8' });
+        assert.equal(r.status, 1, 'a secret staged in the worktree is blocked');
+        assert.match(r.stderr, /base\.txt/);
+      } finally {
+        fs.rmSync(wt, { recursive: true, force: true });
+      }
+    });
+
+    test('scans and hooks a repo nested under a .planning project, not the parent', () => {
+      commitBaseline();
+      fs.mkdirSync(path.join(repo, '.planning'));
+      const inner = path.join(repo, 'inner');
+      fs.mkdirSync(inner);
+      const igit = (...args) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: inner, encoding: 'utf8' });
+      igit('init', '-q');
+      const hook = spawnSync(process.execPath, [TOOLS, 'harden-repo', '--hooks'], { cwd: inner, encoding: 'utf8' });
+      assert.equal(fs.realpathSync(JSON.parse(hook.stdout).hookFile), path.join(inner, '.git', 'hooks', 'pre-commit'));
+      assert.ok(!fs.existsSync(path.join(repo, '.git', 'hooks', 'pre-commit')), 'parent repo is not hooked');
+
+      fs.writeFileSync(path.join(inner, 'cfg.txt'), SECRET_LINE);
+      igit('add', '.');
+      assert.equal(igit('commit', '-qm', 'inner').status, 1, 'a secret staged in the nested repo is blocked');
+    });
+
     test('harden-repo --hooks installs the hook through the CLI', () => {
       const r = spawnSync(process.execPath, [TOOLS, 'harden-repo', '--hooks'], { cwd: repo, encoding: 'utf8' });
       assert.equal(r.status, 0, r.stderr);
