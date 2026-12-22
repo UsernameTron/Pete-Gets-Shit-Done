@@ -137,6 +137,38 @@ describe('gsd-check-update hook', () => {
     assert.ok(!fs.existsSync(marker), 'npm must not be invoked');
   });
 
+  // ── Stale hook detection against a real install layout ─────
+
+  // Run the real installer into a temp config dir so this cannot drift from where hooks land
+  function realInstall() {
+    const home = makeTmpDir();
+    const cfg = path.join(home, 'cfg');
+    const env = { ...process.env, HOME: home, USERPROFILE: home };
+    delete env.CLAUDE_CONFIG_DIR;
+    delete env.GSD_TEST_MODE;
+    execFileSync(process.execPath, [path.join(__dirname, '..', 'bin', 'install.js'), '--claude', '--global', '--config-dir', cfg],
+      { env, cwd: home, input: '', stdio: ['pipe', 'pipe', 'pipe'], timeout: 120000 });
+    assert.ok(fs.existsSync(path.join(cfg, 'hooks', 'gsd-statusline.js')), 'installer should write hooks to <configDir>/hooks');
+    return cfg;
+  }
+
+  it('reports no stale hooks for a fresh install', () => {
+    const cache = runUpdateCheck(realInstall());
+    assert.strictEqual(cache.stale_hooks, undefined);
+  });
+
+  it('reports an installed hook whose version header is older than VERSION', () => {
+    const cfg = realInstall();
+    const hookFile = path.join(cfg, 'hooks', 'gsd-statusline.js');
+    const installed = fs.readFileSync(path.join(cfg, 'get-shit-done', 'VERSION'), 'utf8').trim();
+    const content = fs.readFileSync(hookFile, 'utf8');
+    assert.ok(content.includes('// gsd-hook-version: ' + installed), 'installer should stamp VERSION into the hook header');
+    fs.writeFileSync(hookFile, content.replace('// gsd-hook-version: ' + installed, '// gsd-hook-version: 0.0.1'));
+
+    const cache = runUpdateCheck(cfg);
+    assert.deepStrictEqual(cache.stale_hooks, [{ file: 'gsd-statusline.js', hookVersion: '0.0.1', installedVersion: installed }]);
+  });
+
   it('hook source has no npm lookup and no hardcoded clone path', () => {
     const src = fs.readFileSync(HOOK_PATH, 'utf8');
     assert.ok(!src.includes('npm view'));
