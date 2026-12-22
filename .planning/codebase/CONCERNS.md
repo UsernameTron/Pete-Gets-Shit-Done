@@ -32,29 +32,29 @@ No P1 item is open. Suggested order is P2, starting with context guides on unins
 
 ## Known Bugs
 
-**P2 - Uninstall overwrites or deletes edited context guides:**
-- Symptoms: User edits to the six `context/*.md` guides are lost.
-- Files: `bin/lib/governance.js` (lines 238-241 install, 408-420 uninstall)
-- Trigger: Install overwrites them on every run (`copyFileSync`). Uninstall deletes them by filename from both the config dir and its parent, so a global uninstall also deletes same-named files in `$HOME/context/`.
-- Fix approach: Apply the byte-identical-to-template rule used for `CLAUDE.md` (line 399).
-
 **P2 - Reinstall restores permission rules the user removed:**
 - Symptoms: A removed `Bash(git *)` allow rule returns on the next install.
 - Files: `bin/lib/governance.js` (lines 153-168)
 - Trigger: The permissions branch appends any template rule missing from settings. The record of added rules is written but not consulted on install.
 - Fix approach: Skip rules already listed in `record.permissions` in `gsd-governance-hooks.json`, as hooks already are.
 
-**P2 - Stale-hook detection never fires:**
-- Symptoms: Outdated hooks are never reported in the statusline.
-- Files: `hooks/gsd-check-update.js` (line 70), `bin/lib/install-steps.js` (line 271)
-- Trigger: The check scans `<config>/get-shit-done/hooks/`; hooks install to `<config>/hooks/`.
-- Fix approach: Scan `<config>/hooks/` and test against a real install layout.
-
 **P3 - Uninstall removes user hooks that share an entry with a GSD hook:**
 - Symptoms: A user command placed in the same matcher entry as a GSD hook disappears on uninstall.
 - Files: `bin/lib/uninstall-steps.js` (`removeHookEntries`, line 135)
 - Trigger: The whole entry is dropped when any of its hooks matches a marker.
 - Fix approach: Filter the matching hooks inside the entry and drop the entry only when empty.
+
+**P3 - Codex SessionStart hook points at a file that is never installed:**
+- Symptoms: The Codex update-check hook registered in `config.toml` cannot run.
+- Files: `bin/lib/runtimes/codex.js` (line 26)
+- Trigger: It registers `get-shit-done/hooks/gsd-update-check.js`; the Codex runtime installs no hook files, and the source file is named `gsd-check-update.js`.
+- Fix approach: Install the hook for Codex under the registered path, or drop the registration.
+
+**P3 - Context guides from installs made before guide hashes were recorded:**
+- Symptoms: An older stock guide is kept on reinstall and uninstall, with a warning, because it cannot be told from an edited one.
+- Files: `bin/lib/governance.js` (context guide block in `installGovernance`)
+- Trigger: Upgrading an install that has no `context` key in `gsd-governance-hooks.json` after a template change.
+- Fix approach: Delete the guide and reinstall; or ship hashes of retired guide versions.
 
 **P3 - Two secret-pattern lists kept in step by hand:**
 - Symptoms: A pattern added to one scanner is silently missing from the other.
@@ -70,17 +70,17 @@ No P1 item is open. Suggested order is P2, starting with context guides on unins
 
 ## Security Considerations
 
-**P2 - `harden-repo --fix` can weaken protection:**
-- Risk: The PUT payload is built from a fixed field list. It omits `require_last_push_approval`, `dismissal_restrictions`, `bypass_pull_request_allowances`, `required_conversation_resolution`, `lock_branch`, `block_creations`, `allow_fork_syncing` and per-check `app_id`. It forces approval count to 0, code owner review off, `enforce_admins` off and `restrictions` null. The module header promises read-merge-PUT.
-- Files: `get-shit-done/bin/lib/harden-repo.cjs` (`STANDARD_POLICY` line 32, `mergePolicy` line 303)
-- Current mitigation: `--dry-run`; a plain 404 stops instead of overwriting.
-- Recommendations: Start the payload from the current settings and only tighten (max of approval counts, OR of boolean requirements). Run `--dry-run` first until then.
-
 **P2 - Git guard hooks match command text by substring:**
 - Risk: `git -C <dir> commit` or `git -c k=v commit` does not contain `git commit`, so the branch, docs and secret-scan guards are skipped. The same applies to `git -C <dir> push`. `git add -A` passes the private-file guard, which also blocks legitimate paths containing `context/` or `state/`, such as `governance/templates/context/` in this repo.
 - Files: `governance/templates/global/settings-hooks.json` (lines 20, 30, 50, 70)
 - Current mitigation: `/gsd:harden-repo --hooks` adds a git pre-commit secret scan, per repo and on request.
 - Recommendations: Parse the git subcommand in a script file; match blocked paths as whole path segments.
+
+**P3 - `harden-repo --fix` payload shapes are unit-tested only:**
+- Risk: The GET-to-PUT conversion (actor lists, `checks` with `app_id`, `{ enabled }` flags) follows the documented API but has not been run against GitHub. `required_signatures` is left to its own endpoint.
+- Files: `get-shit-done/bin/lib/harden-repo.cjs` (`mergePolicy`)
+- Current mitigation: `--dry-run` prints the payload; the fix only tightens and keeps stricter settings.
+- Recommendations: Run `--dry-run` and read the payload before the first `--fix` on a repo with non-default protection.
 
 **P3 - Write guards cover a narrow tool set:**
 - Risk: Config protection and the injection guard act only on `Write` and `Edit`; a Bash redirect or `MultiEdit` bypasses them. Both exit 0 on a parse error despite "fail-closed" headers.
@@ -150,7 +150,7 @@ No runtime dependencies; dev dependencies are `c8` ^12.0.0 and `esbuild` ^0.28.1
 ## Test Coverage Gaps
 
 **Install and uninstall outcomes on user-owned content:**
-- What's not tested: Uninstall with an edited context guide or a shared hook entry; reinstall after removing a permission.
+- What's not tested: Uninstall with a shared hook entry; reinstall after removing a permission.
 - Files: `bin/lib/governance.js`, `bin/lib/uninstall-steps.js`
 - Risk: Data loss, as listed above.
 - Priority: High
