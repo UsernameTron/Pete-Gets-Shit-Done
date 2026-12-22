@@ -61,6 +61,9 @@
  *     [--branch <name>]                Optionally apply fixes via read-merge-PUT
  *   harden-repo --hooks                Install the secret-scan git pre-commit hook in this repo
  *   secret-scan --staged               Scan the staged index for secrets (exit 1 on a finding)
+ *   git-guard <check>                  Governance PreToolUse guard: reads the hook payload on
+ *                                      stdin, exits 2 to block (branch, private-files, docs,
+ *                                      secrets, nested-repos, push-clean)
  *
  * Validation:
  *   validate consistency               Check phase numbering, disk/roadmap sync
@@ -546,6 +549,10 @@ function handleSecretScan(args, cwd, raw) {
   require('./lib/secret-scan.cjs').cmdSecretScan(invocationCwd, { staged: flags.staged }, raw);
 }
 
+function handleGitGuard(args) {
+  require('./lib/git-guard.cjs').cmdGitGuard(invocationCwd, args[1]);
+}
+
 function handleSkillQuery(args, cwd, raw) {
   const filterArgs = {};
   for (let i = 1; i < args.length; i += 2) {
@@ -804,6 +811,7 @@ const COMMANDS = {
   'generate-slug': (args, cwd, raw) => commands.cmdGenerateSlug(args[1], raw),
   'harden-repo': handleHardenRepo,
   'secret-scan': handleSecretScan,
+  'git-guard': handleGitGuard,
   'current-timestamp': (args, cwd, raw) => commands.cmdCurrentTimestamp(args[1] || 'full', raw),
   'list-todos': (args, cwd, raw) => commands.cmdListTodos(cwd, args[1], raw),
   'verify-path-exists': (args, cwd, raw) => commands.cmdVerifyPathExists(cwd, args[1], raw),

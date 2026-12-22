@@ -1,10 +1,10 @@
 /**
  * Governance secret-scan hook: executes the shipped template command against
- * a real staged diff, and checks that installs holding either retired stock
+ * a real staged diff, and checks that installs holding a retired stock
  * command are upgraded in place.
  *
- * The hook calls the shared scanner (gsd-tools secret-scan --staged); the
- * scanner's own diff handling is covered in secret-scan-staged.test.cjs.
+ * The hook calls the git guard (gsd-tools git-guard secrets), which runs the
+ * shared scanner; the scanner's own diff handling is covered in secret-scan-staged.test.cjs.
  * Fake secrets are assembled at runtime so this file holds no literal that
  * a scanner would flag.
  */
@@ -30,11 +30,12 @@ const SECRET_LINE = `aws_key = "${'AKIA' + 'ABCDEFGHIJKLMNOP'}"\n`;
 function secretScanCommand(hooksJson) {
   return hooksJson.hooks.PreToolUse
     .flatMap(e => e.hooks)
-    .find(h => h.command && h.command.includes('secret-scan --staged')).command;
+    .find(h => h.command && h.command.includes('git-guard secrets')).command;
 }
 
-// The two stock commands shipped before the hook called the shared scanner.
+// The stock commands shipped before the hook called the git guard.
 const RETIRED = [
+  "INPUT=$(cat); if echo \"$INPUT\" | grep -q 'git commit' && git rev-parse --git-dir >/dev/null 2>&1; then T=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || T=\"${CLAUDE_PROJECT_DIR:-.}/.claude/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || { echo \"BLOCKED: gsd secret scan is not installed. Reinstall GSD, or remove this hook from settings.json.\" >&2; exit 2; }; node \"$T\" secret-scan --staged >&2 || exit 2; fi",
   "INPUT=$(cat); if echo \"$INPUT\" | grep -q 'git commit'; then SECRETS=$(git diff --cached --diff-filter=ACM -S 'sk-ant-\\|sk-proj-\\|ghp_\\|hf_\\|api_key\\|API_KEY\\|PRIVATE_KEY\\|SECRET_KEY\\|password' 2>/dev/null | head -5); if [ -n \"$SECRETS\" ]; then echo '{\"decision\":\"block\",\"reason\":\"BLOCKED: Possible secrets/API keys detected in staged files.\"}' >&2; exit 2; fi; fi",
   "INPUT=$(cat); if echo \"$INPUT\" | grep -q 'git commit'; then SECRETS=$(git diff --cached --no-renames --no-ext-diff --no-textconv --text -U0 --no-color 2>/dev/null | LC_ALL=C tr -d '\\000' | LC_ALL=C awk '/^diff --git /{h=1;next} /^@@ /{h=0;next} !h && /^[+]/' | LC_ALL=C grep -aE 'sk-ant-|sk-proj-|ghp_|hf_|api_key|API_KEY|PRIVATE_KEY|SECRET_KEY|password' | head -5); if [ -n \"$SECRETS\" ]; then echo '{\"decision\":\"block\",\"reason\":\"BLOCKED: Possible secrets/API keys detected in staged files.\"}' >&2; exit 2; fi; fi",
 ];
@@ -116,7 +117,7 @@ describe('governance secret-scan hook', { skip: IS_WINDOWS }, () => {
     stage('notes.md', 'hello\n');
     const r = run();
     assert.equal(r.status, 2);
-    assert.match(r.stderr, /gsd secret scan is not installed/);
+    assert.match(r.stderr, /gsd git guard is not installed/);
   });
 
   test('falls back to a project-local install', () => {
@@ -168,7 +169,7 @@ describe('secret-scan migration on reinstall', () => {
     });
 
     test(`leaves an edited copy of retired command ${i + 1} alone`, () => {
-      const edited = retired.replace('head -5', 'head -9');
+      const edited = retired.replace('git commit', 'git  commit');
       assert.ok(merge(edited).includes(edited), 'edited command kept');
     });
   });
