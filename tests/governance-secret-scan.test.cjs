@@ -1,7 +1,12 @@
 /**
  * Governance secret-scan hook: executes the shipped template command against
- * a real staged diff, and checks that installs holding the retired (broken)
+ * a real staged diff, and checks that installs holding either retired stock
  * command are upgraded in place.
+ *
+ * The hook calls the shared scanner (gsd-tools secret-scan --staged); the
+ * scanner's own diff handling is covered in secret-scan-staged.test.cjs.
+ * Fake secrets are assembled at runtime so this file holds no literal that
+ * a scanner would flag.
  */
 
 'use strict';
@@ -18,113 +23,123 @@ const { spawnSync, execFileSync } = require('child_process');
 const { mergeGovernanceJson } = require('../bin/lib/governance');
 
 const TEMPLATE = path.join(__dirname, '..', 'governance', 'templates', 'global', 'settings-hooks.json');
+const PAYLOAD = path.join(__dirname, '..', 'get-shit-done');
 const IS_WINDOWS = process.platform === 'win32';
+const SECRET_LINE = `aws_key = "${'AKIA' + 'ABCDEFGHIJKLMNOP'}"\n`;
 
 function secretScanCommand(hooksJson) {
   return hooksJson.hooks.PreToolUse
     .flatMap(e => e.hooks)
-    .find(h => h.command && h.command.includes('sk-ant-')).command;
+    .find(h => h.command && h.command.includes('secret-scan --staged')).command;
 }
 
-const RETIRED = "INPUT=$(cat); if echo \"$INPUT\" | grep -q 'git commit'; then SECRETS=$(git diff --cached --diff-filter=ACM -S 'sk-ant-\\|sk-proj-\\|ghp_\\|hf_\\|api_key\\|API_KEY\\|PRIVATE_KEY\\|SECRET_KEY\\|password' 2>/dev/null | head -5); if [ -n \"$SECRETS\" ]; then echo '{\"decision\":\"block\",\"reason\":\"BLOCKED: Possible secrets/API keys detected in staged files.\"}' >&2; exit 2; fi; fi";
+// The two stock commands shipped before the hook called the shared scanner.
+const RETIRED = [
+  "INPUT=$(cat); if echo \"$INPUT\" | grep -q 'git commit'; then SECRETS=$(git diff --cached --diff-filter=ACM -S 'sk-ant-\\|sk-proj-\\|ghp_\\|hf_\\|api_key\\|API_KEY\\|PRIVATE_KEY\\|SECRET_KEY\\|password' 2>/dev/null | head -5); if [ -n \"$SECRETS\" ]; then echo '{\"decision\":\"block\",\"reason\":\"BLOCKED: Possible secrets/API keys detected in staged files.\"}' >&2; exit 2; fi; fi",
+  "INPUT=$(cat); if echo \"$INPUT\" | grep -q 'git commit'; then SECRETS=$(git diff --cached --no-renames --no-ext-diff --no-textconv --text -U0 --no-color 2>/dev/null | LC_ALL=C tr -d '\\000' | LC_ALL=C awk '/^diff --git /{h=1;next} /^@@ /{h=0;next} !h && /^[+]/' | LC_ALL=C grep -aE 'sk-ant-|sk-proj-|ghp_|hf_|api_key|API_KEY|PRIVATE_KEY|SECRET_KEY|password' | head -5); if [ -n \"$SECRETS\" ]; then echo '{\"decision\":\"block\",\"reason\":\"BLOCKED: Possible secrets/API keys detected in staged files.\"}' >&2; exit 2; fi; fi",
+];
 
 describe('governance secret-scan hook', { skip: IS_WINDOWS }, () => {
   let repo;
+  let home;
   const command = secretScanCommand(JSON.parse(fs.readFileSync(TEMPLATE, 'utf8')));
-  const run = (cmd, env = process.env) => spawnSync('sh', ['-c', cmd], {
-    cwd: repo,
-    env,
-    input: JSON.stringify({ tool_input: { command: 'git commit -m x' } }),
-    encoding: 'utf8',
-  });
+  const run = (toolCommand = 'git commit -m x', cwd = repo) => {
+    const env = { ...process.env, HOME: home };
+    delete env.CLAUDE_CONFIG_DIR;
+    delete env.CLAUDE_PROJECT_DIR;
+    return spawnSync('sh', ['-c', command], {
+      cwd,
+      env,
+      input: JSON.stringify({ tool_input: { command: toolCommand } }),
+      encoding: 'utf8',
+    });
+  };
+  const stage = (name, content) => {
+    fs.writeFileSync(path.join(repo, name), content);
+    execFileSync('git', ['add', '.'], { cwd: repo });
+  };
 
   beforeEach(() => {
     repo = fs.mkdtempSync(path.join(os.tmpdir(), 'gsd-secret-scan-'));
     execFileSync('git', ['init', '-q'], { cwd: repo });
+    // A home whose install is this checkout's payload.
+    home = fs.mkdtempSync(path.join(os.tmpdir(), 'gsd-secret-home-'));
+    fs.mkdirSync(path.join(home, '.claude'));
+    fs.symlinkSync(PAYLOAD, path.join(home, '.claude', 'get-shit-done'));
   });
 
-  afterEach(() => fs.rmSync(repo, { recursive: true, force: true }));
+  afterEach(() => {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(home, { recursive: true, force: true });
+  });
 
-  test('blocks a commit with a staged API key', () => {
-    fs.writeFileSync(path.join(repo, 'config.env'), 'API_KEY="abc123"\n');
-    execFileSync('git', ['add', '.'], { cwd: repo });
-    const r = run(command);
+  test('blocks a commit with a staged secret and names the file, not the value', () => {
+    stage('config.env', SECRET_LINE);
+    const r = run();
     assert.equal(r.status, 2, r.stderr);
-    assert.match(r.stderr, /BLOCKED: Possible secrets/);
-  });
-
-  test('blocks replacing a placeholder with a real key on a tracked line', () => {
-    fs.writeFileSync(path.join(repo, 'config.env'), 'API_KEY="changeme"\n');
-    execFileSync('git', ['add', '.'], { cwd: repo });
-    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init'], { cwd: repo });
-    fs.writeFileSync(path.join(repo, 'config.env'), 'API_KEY="9f8e7d6c5b4a"\n');
-    execFileSync('git', ['add', '.'], { cwd: repo });
-    assert.equal(run(command).status, 2);
-  });
-
-  test('allows a commit that only removes a key line', () => {
-    fs.writeFileSync(path.join(repo, 'config.env'), 'API_KEY="changeme"\nother=1\n');
-    execFileSync('git', ['add', '.'], { cwd: repo });
-    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init'], { cwd: repo });
-    fs.writeFileSync(path.join(repo, 'config.env'), 'other=1\n');
-    execFileSync('git', ['add', '.'], { cwd: repo });
-    assert.equal(run(command).status, 0);
-  });
-
-  test('blocks a secret added in a renamed file', () => {
-    fs.writeFileSync(path.join(repo, 'a.txt'), 'line one\nline two\nline three\nline four\n');
-    execFileSync('git', ['add', '.'], { cwd: repo });
-    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init'], { cwd: repo });
-    execFileSync('git', ['mv', 'a.txt', 'b.txt'], { cwd: repo });
-    fs.appendFileSync(path.join(repo, 'b.txt'), 'password=hunter2\n');
-    execFileSync('git', ['add', '.'], { cwd: repo });
-    assert.equal(run(command).status, 2);
-  });
-
-  test('blocks a secret in a file that replaced a symlink', () => {
-    fs.symlinkSync('target', path.join(repo, 'link'));
-    execFileSync('git', ['add', '.'], { cwd: repo });
-    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init'], { cwd: repo });
-    fs.unlinkSync(path.join(repo, 'link'));
-    fs.writeFileSync(path.join(repo, 'link'), 'password=hunter2\n');
-    execFileSync('git', ['add', '.'], { cwd: repo });
-    assert.equal(run(command).status, 2);
-  });
-
-  test('blocks a secret on an added line that starts with ++', () => {
-    fs.writeFileSync(path.join(repo, 'notes.txt'), '++ password=hunter2\n');
-    execFileSync('git', ['add', '.'], { cwd: repo });
-    assert.equal(run(command).status, 2);
-  });
-
-  test('blocks a secret that follows a NUL byte on the same line', () => {
-    fs.writeFileSync(path.join(repo, 'blob.bin'), Buffer.from('x\0password=hunter2\n', 'binary'));
-    execFileSync('git', ['add', '.'], { cwd: repo });
-    assert.equal(run(command).status, 2);
-  });
-
-  test('blocks a secret in a UTF-16LE file', () => {
-    fs.writeFileSync(path.join(repo, 'wide.txt'), Buffer.from('password=hunter2\n', 'utf16le'));
-    execFileSync('git', ['add', '.'], { cwd: repo });
-    assert.equal(run(command).status, 2);
-  });
-
-  test('blocks a secret after an invalid UTF-8 byte under a UTF-8 locale', () => {
-    fs.writeFileSync(path.join(repo, 'odd.txt'), Buffer.concat([Buffer.from([0xff]), Buffer.from('password=hunter2\n')]));
-    execFileSync('git', ['add', '.'], { cwd: repo });
-    assert.equal(run(command, { ...process.env, LC_ALL: 'en_US.UTF-8', LANG: 'en_US.UTF-8' }).status, 2);
+    assert.match(r.stderr, /BLOCKED: possible secrets/);
+    assert.match(r.stderr, /config\.env:1\s+AWS Access Key/);
+    assert.ok(!r.stderr.includes('AKIA'));
   });
 
   test('allows a commit with no secrets staged', () => {
-    fs.writeFileSync(path.join(repo, 'notes.md'), 'hello\n');
-    execFileSync('git', ['add', '.'], { cwd: repo });
-    assert.equal(run(command).status, 0);
+    stage('notes.md', 'hello\n');
+    assert.equal(run().status, 0);
   });
 
-  test('the retired command missed the same secret (regression reference)', () => {
-    fs.writeFileSync(path.join(repo, 'config.env'), 'API_KEY="abc123"\n');
-    execFileSync('git', ['add', '.'], { cwd: repo });
-    assert.equal(run(RETIRED).status, 0);
+  test('allows docs that only name a credential word', () => {
+    stage('README.md', 'Set API_KEY in your shell. The password field is required.\n');
+    const r = run();
+    assert.equal(r.status, 0, r.stderr);
+  });
+
+  test('honors .secretscanignore', () => {
+    fs.writeFileSync(path.join(repo, '.secretscanignore'), 'fixtures/*\n');
+    fs.mkdirSync(path.join(repo, 'fixtures'));
+    stage(path.join('fixtures', 'fake.env'), SECRET_LINE);
+    const r = run();
+    assert.equal(r.status, 0, r.stderr);
+  });
+
+  test('ignores Bash commands that are not a commit', () => {
+    stage('config.env', SECRET_LINE);
+    assert.equal(run('git status').status, 0);
+  });
+
+  test('allows a commit command run outside a git repository', () => {
+    const r = run('git commit -m x', home);
+    assert.equal(r.status, 0, r.stderr);
+  });
+
+  test('blocks, with the reason, when the scanner is not installed', () => {
+    fs.rmSync(path.join(home, '.claude'), { recursive: true, force: true });
+    stage('notes.md', 'hello\n');
+    const r = run();
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /gsd secret scan is not installed/);
+  });
+
+  test('falls back to a project-local install', () => {
+    fs.rmSync(path.join(home, '.claude'), { recursive: true, force: true });
+    fs.mkdirSync(path.join(repo, '.claude'));
+    fs.symlinkSync(PAYLOAD, path.join(repo, '.claude', 'get-shit-done'));
+    fs.writeFileSync(path.join(repo, '.secretscanignore'), '.claude/*\n');
+    stage('config.env', SECRET_LINE);
+    const r = run();
+    assert.equal(r.status, 2, r.stderr);
+    assert.match(r.stderr, /config\.env:1\s+AWS Access Key/);
+  });
+
+  test('finds the scanner under CLAUDE_CONFIG_DIR when it is set', () => {
+    stage('config.env', SECRET_LINE);
+    const r = spawnSync('sh', ['-c', command], {
+      cwd: repo,
+      env: { ...process.env, HOME: repo, CLAUDE_CONFIG_DIR: path.join(home, '.claude'), CLAUDE_PROJECT_DIR: '' },
+      input: JSON.stringify({ tool_input: { command: 'git commit -m x' } }),
+      encoding: 'utf8',
+    });
+    assert.equal(r.status, 2, r.stderr);
+    assert.match(r.stderr, /AWS Access Key/);
   });
 });
 
@@ -133,32 +148,28 @@ describe('secret-scan migration on reinstall', () => {
   beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gsd-secret-mig-')); });
   afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-  test('upgrades the retired stock command in place, without a duplicate', () => {
+  const merge = (command) => {
     const settingsPath = path.join(dir, 'settings.json');
     fs.writeFileSync(settingsPath, JSON.stringify({
-      hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: RETIRED }] }] },
+      hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command }] }] },
     }));
-
     mergeGovernanceJson(settingsPath, TEMPLATE, 'governance hooks');
-
-    const commands = JSON.parse(fs.readFileSync(settingsPath, 'utf8')).hooks.PreToolUse
+    return JSON.parse(fs.readFileSync(settingsPath, 'utf8')).hooks.PreToolUse
       .flatMap(e => e.hooks).map(h => h.command);
-    const fixed = secretScanCommand(JSON.parse(fs.readFileSync(TEMPLATE, 'utf8')));
-    assert.ok(!commands.includes(RETIRED), 'retired command removed');
-    assert.equal(commands.filter(c => c === fixed).length, 1, 'fixed command present once');
-  });
+  };
 
-  test('leaves a user-edited secret-scan command alone', () => {
-    const settingsPath = path.join(dir, 'settings.json');
-    const edited = RETIRED.replace('head -5', 'head -9');
-    fs.writeFileSync(settingsPath, JSON.stringify({
-      hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: edited }] }] },
-    }));
+  RETIRED.forEach((retired, i) => {
+    test(`upgrades retired stock command ${i + 1} to the template command, without a duplicate`, () => {
+      const commands = merge(retired);
+      const current = secretScanCommand(JSON.parse(fs.readFileSync(TEMPLATE, 'utf8')));
+      assert.ok(!commands.includes(retired), 'retired command removed');
+      assert.equal(commands.filter(c => c === current).length, 1, 'template command present once');
+      assert.equal(commands.filter(c => c.includes('SECRETS=')).length, 0, 'no old scan left');
+    });
 
-    mergeGovernanceJson(settingsPath, TEMPLATE, 'governance hooks');
-
-    const commands = JSON.parse(fs.readFileSync(settingsPath, 'utf8')).hooks.PreToolUse
-      .flatMap(e => e.hooks).map(h => h.command);
-    assert.ok(commands.includes(edited), 'edited command kept');
+    test(`leaves an edited copy of retired command ${i + 1} alone`, () => {
+      const edited = retired.replace('head -5', 'head -9');
+      assert.ok(merge(edited).includes(edited), 'edited command kept');
+    });
   });
 });
