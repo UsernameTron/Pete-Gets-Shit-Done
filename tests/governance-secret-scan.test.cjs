@@ -80,6 +80,22 @@ describe('governance secret-scan hook', { skip: IS_WINDOWS }, () => {
     assert.equal(run(command).status, 2);
   });
 
+  test('blocks a secret in a file that replaced a symlink', () => {
+    fs.symlinkSync('target', path.join(repo, 'link'));
+    execFileSync('git', ['add', '.'], { cwd: repo });
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init'], { cwd: repo });
+    fs.unlinkSync(path.join(repo, 'link'));
+    fs.writeFileSync(path.join(repo, 'link'), 'password=hunter2\n');
+    execFileSync('git', ['add', '.'], { cwd: repo });
+    assert.equal(run(command).status, 2);
+  });
+
+  test('blocks a secret on an added line that starts with ++', () => {
+    fs.writeFileSync(path.join(repo, 'notes.txt'), '++ password=hunter2\n');
+    execFileSync('git', ['add', '.'], { cwd: repo });
+    assert.equal(run(command).status, 2);
+  });
+
   test('allows a commit with no secrets staged', () => {
     fs.writeFileSync(path.join(repo, 'notes.md'), 'hello\n');
     execFileSync('git', ['add', '.'], { cwd: repo });
