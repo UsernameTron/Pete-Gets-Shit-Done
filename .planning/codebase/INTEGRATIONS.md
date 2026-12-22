@@ -5,15 +5,18 @@
 ## APIs & External Services
 
 **GitHub (via `gh` CLI):**
+- `harden-repo --hooks` is local only and needs no `gh` (see Git Hooks below)
 - `get-shit-done/bin/lib/harden-repo.cjs` audits and writes branch protection (`gh api repos/{owner}/{repo}/branches/{branch}/protection`, GET and PUT)
   - Client: `execFileSync('gh', args)`, no shell
   - Auth: the operator's `gh auth login`; preflight fails if unauthenticated
   - Existing status check contexts are preserved on PUT
 
-**npm Registry:**
-- `hooks/gsd-check-update.js` runs `npm view get-shit-done-cc version` (10s timeout) in a detached child at `SessionStart`
-  - Runs only if no fork `package.json` is readable (`GSD_UPDATE_SOURCE` or the built-in fork path)
+**Local GSD clone (update source; no package registry):**
+- The installer writes the clone path to `get-shit-done/SOURCE` and its commit to `get-shit-done/SOURCE_COMMIT` (`bin/lib/install-steps.js`)
+- `hooks/gsd-check-update.js` reads the clone's `package.json` and compares `SOURCE_COMMIT` with the clone HEAD in a detached child at `SessionStart`; `GSD_UPDATE_SOURCE` overrides the `package.json` path
+  - Only an absolute local `SOURCE` path is trusted (no relative paths or network shares)
   - Writes the result to a cache file under the Claude config dir
+- `/gsd:update` (`get-shit-done/workflows/update.md`) fetches, previews, confirms, runs `git pull --ff-only`, then runs the clone's `bin/install.js`
 
 **Brave Search (optional):**
 - `websearch` subcommand of `get-shit-done/bin/gsd-tools.cjs`, implemented in `get-shit-done/bin/lib/commands.cjs` (`cmdWebsearch`), calls `https://api.search.brave.com/res/v1/web/search`
@@ -114,6 +117,13 @@
 | `gsd-statusline.js` | `statusLine` setting | Status bar |
 
 A new hook must be added to both `HOOKS_TO_COPY` in `scripts/build-hooks.js` and `GSD_SETTINGS_HOOKS` in `bin/lib/settings-hooks.js`.
+
+**Governance hooks (`governance/templates/global/settings-hooks.json`, merged by `bin/lib/governance.js`):**
+- Inline shell commands for Claude installs. The `PreToolUse` `Bash` secret scan runs `gsd-tools secret-scan --staged` from the global install, then a project-local one; it blocks if neither exists and does nothing outside a git repository.
+
+**Git Hooks:**
+- `gsd-tools harden-repo --hooks` (also run by `/gsd:harden-repo --fix`) writes `.git/hooks/pre-commit`, which runs `secret-scan --staged` (`get-shit-done/bin/lib/secret-scan.cjs`). It never overwrites a foreign hook or writes into a custom `core.hooksPath`.
+- Both secret scans honor `.secretscanignore`.
 
 **Project-local hooks (`.claude/settings.json`, not distributed):**
 - `Stop` runs `.claude/hooks/lesson-capture-gate.cjs`

@@ -131,6 +131,8 @@ afterEach(() => { global.fetch = origFetch; fs.writeSync = origWriteSync; });
 
 **Structural/contract tests:** assert repo invariants, e.g. `tests/architecture.test.cjs` (layer boundaries by scanning `require()` calls), `tests/command-registration.test.cjs`, `tests/hook-registration-contract.test.cjs`, `tests/agent-frontmatter.test.cjs`, `tests/enforcement-contracts.test.cjs`, `tests/claude-md.test.cjs`, `tests/check-doc-drift.test.cjs`.
 
+**Shipped shell commands:** execute the real command from the template against a temp git repo, as `tests/governance-secret-scan.test.cjs` does; skip on Windows.
+
 **Workflow snippet tests:** `tests/workflow-shell-snippets.test.cjs` extracts a `bash` block from `get-shit-done/workflows/*.md` by marker string and runs it in a temp project with stub `npx`/`npm` on `PATH`:
 ```javascript
 const gate = () => `REGRESSION_FILES=(a.test.js b.test.js)\n${snippet('execute-phase.md', '"${REGRESSION_FILES[@]}"')}`;
@@ -140,7 +142,7 @@ Delete `env.NODE_TEST_CONTEXT` before spawning a nested `node --test`.
 
 **Pure logic for external APIs:** keep decision logic in exported pure functions and test them with fabricated response objects instead of mocking the CLI, as `tests/harden-repo.test.cjs` does for `buildGapTable` and `mergePolicy` from `get-shit-done/bin/lib/harden-repo.cjs` (GitHub API shapes).
 
-**Security tests:** `tests/security.test.cjs`, `tests/security-hardening-v2.2.test.cjs`, `tests/prompt-injection-scan.test.cjs`, `tests/security-scan.test.cjs`, and per-hook suites (`prompt-guard-hook`, `config-protection-hook`, `cost-tracker-hook`, `context-monitor-hook`).
+**Security tests:** `tests/security.test.cjs`, `tests/secret-scan-staged.test.cjs` (scanner, CLI exit codes, real pre-commit hook in temp repos), `tests/governance-secret-scan.test.cjs` (executes the template hook command; reinstall migration), `tests/security-hardening-v2.2.test.cjs`, `tests/prompt-injection-scan.test.cjs`, `tests/security-scan.test.cjs`, and per-hook suites (`prompt-guard-hook`, `config-protection-hook`, `cost-tracker-hook`, `context-monitor-hook`).
 
 **Integration:** `tests/integ-*.test.cjs`, `tests/plugin-integration.test.cjs`, installer suites (`install-cli-matrix`, `*-install`, `multi-runtime-select`, `runtime-converters`).
 

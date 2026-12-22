@@ -14,7 +14,7 @@ Pete-Gets-Shit-Done/
 │       └── converters/       # per-runtime converters + shared.js
 ├── get-shit-done/            # Core payload installed into runtimes
 │   ├── bin/gsd-tools.cjs     # CLI router
-│   ├── bin/lib/*.cjs         # 23 CLI modules (layered)
+│   ├── bin/lib/*.cjs         # 24 CLI modules (layered)
 │   ├── commands/gsd/         # workstreams.md only
 │   ├── workflows/            # 76 workflow prompts
 │   ├── references/           # 19 shared reference docs
@@ -45,7 +45,7 @@ Pete-Gets-Shit-Done/
 
 **`get-shit-done/bin/lib/`:**
 - Purpose: Runtime CLI logic.
-- Key files: `init.cjs` (1972 lines, workflow context), `core.cjs` (1751, shared utilities and output), `commands.cjs` (1060), `state.cjs` (1045), `verify.cjs` (980), `profile-output.cjs` (952), `phase.cjs` (887)
+- Key files: `init.cjs` (1972 lines, workflow context), `core.cjs` (1751, shared utilities and output), `commands.cjs` (1060), `state.cjs` (1045), `verify.cjs` (980), `profile-output.cjs` (952), `phase.cjs` (887); `secret-scan.cjs` (staged secret scan and pre-commit hook installer)
 
 **`commands/gsd/`:**
 - Purpose: One `.md` per slash command. The installer reads commands and skills from here (`bin/lib/install-steps.js`).
@@ -83,6 +83,7 @@ Pete-Gets-Shit-Done/
 - `scripts/run-tests.cjs`: runs `tests/*.test.cjs` only, with a temporary `HOME`
 - `scripts/run-e2e-tests.cjs`: runs `tests/e2e/`
 - `tests/architecture.test.cjs`: module layer rules
+- `tests/secret-scan-staged.test.cjs`, `tests/governance-secret-scan.test.cjs`, `tests/check-update-hook.test.cjs`: secret scan, governance hook and update check
 - Commands: `npm test`, `npm run test:coverage`, `npm run coverage:check`, `npm run test:e2e`
 
 ## Naming Conventions
@@ -111,6 +112,7 @@ Pete-Gets-Shit-Done/
 **New CLI command:**
 - Implementation: `cmdXxx` in the matching `get-shit-done/bin/lib/*.cjs`
 - Routing: entry in `COMMANDS` or a `*_SUBCOMMANDS` table in `get-shit-done/bin/gsd-tools.cjs`; update the fallback's "Available:" message
+- A command that reads or writes the git index or hooks takes `invocationCwd`, not the resolved `cwd`
 - Tests: `tests/<topic>.test.cjs`
 
 **New CLI module:**
