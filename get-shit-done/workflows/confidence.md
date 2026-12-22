@@ -127,7 +127,7 @@ GONE_BRANCHES=$(git branch -vv | grep -c ': gone]' || true)
 BIG_FILES=$(git ls-files -z | xargs -0 du -k 2>/dev/null | awk '$1>5120' | wc -l | tr -d ' ')
 ORPHANS=$(ls -d .planning/_absorbed 2>/dev/null | wc -l | tr -d ' ')
 DEBUG_LEFT=$(ls .planning/debug/*.md 2>/dev/null | wc -l | tr -d ' ')
-TODO_COUNT=$(grep -rIn --exclude-dir={.git,node_modules,.planning} -E 'TODO|FIXME|XXX' . 2>/dev/null | wc -l | tr -d ' ')
+TODO_COUNT=$(git grep -In -E 'TODO|FIXME|XXX' -- . ':!.planning' 2>/dev/null | wc -l | tr -d ' ')
 ```
 
 Present:
@@ -144,9 +144,10 @@ Present:
 
 If `GONE_BRANCHES > 0` and commit-commands probed available:
 `Skill(skill="commit-commands:clean_gone")`; else `git remote prune origin` and report
-the branch names for manual deletion. Record `LEG6=PASS` (all zeros), `WARN` (only
-TODO markers or untracked), `FAIL` (oversized tracked files — those are permanent
-history weight).
+the branch names for manual deletion. Record `LEG6=PASS` (every thresholded count is
+zero), `WARN` (untracked files, stale branches, an orphaned `_absorbed/` or unresolved
+debug files), `FAIL` (oversized tracked files — those are permanent history weight).
+TODO markers are info only: report the count, never let it change the verdict.
 </step>
 
 <step name="leg_7_scorecard">

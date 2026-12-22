@@ -144,6 +144,12 @@ describe('confidence workflow contract', () => {
       'filename placeholder inside sh -c string (injection risk)');
   });
 
+  test('TODO markers are info only and counted in tracked files', () => {
+    const leg6 = wf.slice(wf.indexOf('name="leg_6_repo_cleanliness"'), wf.indexOf('name="leg_7_scorecard"'));
+    assert.match(leg6, /TODO markers are info only/);
+    assert.match(leg6, /TODO_COUNT=\$\(git grep /, 'TODO count must not scan ignored or untracked trees');
+  });
+
   test('plugin probe degrades gracefully instead of erroring', () => {
     assert.match(wf, /probe_plugin/, 'probe_plugin helper missing');
     assert.match(wf, /never errors|\[skipped\]/, 'graceful degradation wording missing');

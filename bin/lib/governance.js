@@ -67,6 +67,21 @@ function upgradeRetiredHooks(settings) {
   return upgraded;
 }
 
+// Every command a governance template has shipped: the current template plus
+// the retired stock commands.
+function stockHookCommands() {
+  const stock = new Set([SECRET_SCAN_COMMAND, ...Object.keys(RETIRED_HOOK_COMMANDS)]);
+  const templatePath = path.join(__dirname, '..', '..', 'governance', 'templates', 'global', 'settings-hooks.json');
+  try {
+    for (const entries of Object.values(JSON.parse(fs.readFileSync(templatePath, 'utf8')).hooks || {})) {
+      for (const entry of entries) for (const h of entry.hooks || []) if (h.command) stock.add(h.command);
+    }
+  } catch (e) {
+    console.log(`  ${yellow}⚠${reset}  Governance hook template not readable; only known retired hooks are removed from settings.json`);
+  }
+  return stock;
+}
+
 function hookKey(event, entry) {
   const commands = (entry.hooks || []).map(h => h.command || '').join('\n');
   return crypto.createHash('sha256').update(`${event}\n${commands}`).digest('hex');
@@ -88,7 +103,8 @@ function mergeGovernanceJson(settingsPath, governanceJsonPath, label) {
 
   const recordPath = path.join(path.dirname(settingsPath), HOOK_RECORD);
   const hasRecord = fs.existsSync(recordPath);
-  const installed = new Set(hasRecord ? JSON.parse(fs.readFileSync(recordPath, 'utf8')).installed || [] : []);
+  const record = hasRecord ? JSON.parse(fs.readFileSync(recordPath, 'utf8')) : {};
+  const installed = new Set(record.installed || []);
   // Is any template hook still in settings exactly as installed? If none is
   // (settings reset or replaced), the record is stale and this is a fresh
   // install: every template hook is added again.
@@ -131,20 +147,20 @@ function mergeGovernanceJson(settingsPath, governanceJsonPath, label) {
     }
   }
 
-  // Merge permissions — append rules without duplicating
+  // Merge permissions — append rules without duplicating. The rules this
+  // install added are recorded, so uninstall removes those and never a rule
+  // the user already had.
+  const addedRules = {};
   if (governance.permissions) {
     if (!settings.permissions) settings.permissions = {};
     for (const [key, rules] of Object.entries(governance.permissions)) {
       if (Array.isArray(rules)) {
-        if (!settings.permissions[key]) {
-          settings.permissions[key] = rules;
-          changed = true;
-        } else {
-          for (const rule of rules) {
-            if (!settings.permissions[key].includes(rule)) {
-              settings.permissions[key].push(rule);
-              changed = true;
-            }
+        if (!settings.permissions[key]) settings.permissions[key] = [];
+        for (const rule of rules) {
+          if (!settings.permissions[key].includes(rule)) {
+            settings.permissions[key].push(rule);
+            (addedRules[key] = addedRules[key] || []).push(rule);
+            changed = true;
           }
         }
       }
@@ -154,8 +170,13 @@ function mergeGovernanceJson(settingsPath, governanceJsonPath, label) {
   if (changed) {
     writeSettings(settingsPath, validateHookFields(settings));
   }
-  if (governance.hooks) {
-    fs.writeFileSync(recordPath, JSON.stringify({ installed: [...installed].sort() }, null, 2) + '\n');
+  if (governance.hooks) record.installed = [...installed].sort();
+  for (const [key, rules] of Object.entries(addedRules)) {
+    if (!record.permissions) record.permissions = {};
+    record.permissions[key] = [...new Set([...(record.permissions[key] || []), ...rules])];
+  }
+  if (governance.hooks || Object.keys(addedRules).length > 0) {
+    fs.writeFileSync(recordPath, JSON.stringify(record, null, 2) + '\n');
   }
   return changed;
 }
@@ -362,7 +383,10 @@ function uninstallGovernance(targetDir) {
   // checking both is safe and also cleans up legacy (pre-fix) installs.
   const memoryBases = [targetDir, path.dirname(targetDir)];
 
-  fs.rmSync(path.join(targetDir, HOOK_RECORD), { force: true });
+  const recordPath = path.join(targetDir, HOOK_RECORD);
+  let recordedRules = {};
+  try { recordedRules = JSON.parse(fs.readFileSync(recordPath, 'utf8')).permissions || {}; } catch (e) { /* no record */ }
+  fs.rmSync(recordPath, { force: true });
 
   // Remove governance CLAUDE.md only if it is byte-identical to the template.
   // Install never overwrites a customized CLAUDE.md, so uninstall must never
@@ -448,34 +472,22 @@ function uninstallGovernance(targetDir) {
     path.join(targetDir, 'settings.json'),
     path.join(path.dirname(targetDir), 'settings.json'),
   ];
+  const stock = stockHookCommands();
   for (const settingsPath of settingsPaths) {
     if (!fs.existsSync(settingsPath)) continue;
     let settings = readSettings(settingsPath);
     let settingsModified = false;
 
-    // Remove governance hooks — identify by inline bash commands (not external .js files)
+    // Remove governance hooks still exactly as shipped (current template or a
+    // retired stock command). A hook the user edited is theirs and stays.
     if (settings.hooks) {
       for (const eventName of Object.keys(settings.hooks)) {
         if (!Array.isArray(settings.hooks[eventName])) continue;
         const before = settings.hooks[eventName].length;
-        settings.hooks[eventName] = settings.hooks[eventName].filter(entry => {
-          if (entry.hooks && Array.isArray(entry.hooks)) {
-            // Governance hooks use inline bash commands, not .js files
-            const isGovernanceHook = entry.hooks.some(h =>
-              h.command && h.type === 'command' &&
-              !h.command.includes('.js') &&
-              (h.command.includes('HAS_TASKS') || h.command.includes('STAGED_DOCS') ||
-               h.command.includes('SECRETS_FOUND') || h.command.includes('NESTED_GIT') ||
-               h.command.includes('FILE_EXT') || h.command.includes('UNCOMMITTED') ||
-               h.command.includes('TASK_STATE'))
-            );
-            // The secret scan calls the installed scanner, so a stock copy left
-            // behind would block every commit once the scanner is gone.
-            const isSecretScan = entry.hooks.some(h => h.command === SECRET_SCAN_COMMAND);
-            return !isGovernanceHook && !isSecretScan;
-          }
-          return true;
-        });
+        settings.hooks[eventName] = settings.hooks[eventName].filter(entry =>
+          !(Array.isArray(entry.hooks) && entry.hooks.length > 0 &&
+            entry.hooks.every(h => stock.has(h.command)))
+        );
         if (settings.hooks[eventName].length < before) {
           settingsModified = true;
         }
@@ -488,9 +500,22 @@ function uninstallGovernance(targetDir) {
       }
     }
 
+    // Remove the permission rules the install recorded adding. The record
+    // sits beside targetDir/settings.json, so the legacy parent is left alone.
+    if (settingsPath === settingsPaths[0] && settings.permissions) {
+      for (const [key, rules] of Object.entries(recordedRules)) {
+        if (!Array.isArray(settings.permissions[key])) continue;
+        const kept = settings.permissions[key].filter(rule => !rules.includes(rule));
+        if (kept.length < settings.permissions[key].length) settingsModified = true;
+        if (kept.length > 0) settings.permissions[key] = kept;
+        else delete settings.permissions[key];
+      }
+      if (Object.keys(settings.permissions).length === 0) delete settings.permissions;
+    }
+
     if (settingsModified) {
       writeSettings(settingsPath, settings);
-      console.log(`  ${green}✓${reset} Removed governance hooks from settings.json`);
+      console.log(`  ${green}✓${reset} Removed governance hooks and permissions from settings.json`);
     }
   }
 }
