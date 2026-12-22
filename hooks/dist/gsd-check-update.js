@@ -27,8 +27,13 @@ function detectConfigDir(baseDir) {
   return envDir || path.join(baseDir, '.claude');
 }
 
-const globalConfigDir = detectConfigDir(homeDir);
-const projectConfigDir = detectConfigDir(cwd);
+// Codex runs the installed CommonJS hook with the session's working directory.
+// A local install and a custom CODEX_HOME must each use their own VERSION and cache.
+const codexDir = path.basename(__filename) === 'gsd-check-update.cjs'
+  ? path.resolve(__dirname, '../..')
+  : null;
+const globalConfigDir = codexDir || detectConfigDir(homeDir);
+const projectConfigDir = codexDir || detectConfigDir(cwd);
 const cacheDir = path.join(globalConfigDir, 'cache');
 const cacheFile = path.join(cacheDir, 'gsd-update-check.json');
 
@@ -64,13 +69,16 @@ const child = spawn(process.execPath, ['-e', `
   } catch (e) {}
 
   // Check for stale hooks — compare hook version headers against installed VERSION
-  // The installer writes hooks to configDir/hooks/ (installHooks in bin/lib/install-steps.js)
+  // Claude-family installs put hooks in configDir/hooks/ (installHooks). Codex gets
+  // only this update hook, inside get-shit-done/hooks/; its top-level hooks/ is the user's.
   let staleHooks = [];
   if (configDir) {
-    const hooksDir = path.join(configDir, 'hooks');
+    const hooksDir = ${JSON.stringify(Boolean(codexDir))}
+      ? path.join(configDir, 'get-shit-done', 'hooks')
+      : path.join(configDir, 'hooks');
     try {
       if (fs.existsSync(hooksDir)) {
-        const hookFiles = fs.readdirSync(hooksDir).filter(f => f.startsWith('gsd-') && f.endsWith('.js'));
+        const hookFiles = fs.readdirSync(hooksDir).filter(f => f.startsWith('gsd-') && (f.endsWith('.js') || f.endsWith('.cjs')));
         for (const hookFile of hookFiles) {
           try {
             const content = fs.readFileSync(path.join(hooksDir, hookFile), 'utf8');

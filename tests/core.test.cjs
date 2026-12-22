@@ -1013,15 +1013,17 @@ describe('stale hook filter', () => {
 // ─── stale hook path regression (#1249) ──────────────────────────────────────
 
 describe('stale hook path', () => {
-  // The installer writes hooks to configDir/hooks/ (installHooks); the old
-  // get-shit-done/hooks/ path never exists in a real install, so nothing was
-  // ever reported. Behavior is covered in check-update-hook.test.cjs.
-  test('gsd-check-update.js checks configDir/hooks/, where the installer writes hooks', () => {
+  // Claude-family installers write hooks to configDir/hooks/ (installHooks), so
+  // that is the default scan path. Only a Codex install keeps its single update
+  // hook in get-shit-done/hooks/, so that path must stay behind the Codex branch.
+  // Behavior is covered in check-update-hook.test.cjs and codex-config.test.cjs.
+  test('gsd-check-update.js checks configDir/hooks/, and get-shit-done/hooks/ only for Codex', () => {
     const content = fs.readFileSync(
       path.join(__dirname, '..', 'hooks', 'gsd-check-update.js'), 'utf-8'
     );
-    assert.ok(content.includes("path.join(configDir, 'hooks')"), 'stale hook check must look in configDir/hooks/');
-    assert.ok(!content.includes("path.join(configDir, 'get-shit-done', 'hooks')"), 'should not use the never-installed hooks path');
+    assert.ok(content.includes(": path.join(configDir, 'hooks')"), 'stale hook check must default to configDir/hooks/');
+    assert.ok(content.includes("? path.join(configDir, 'get-shit-done', 'hooks')"), 'get-shit-done/hooks/ must be the Codex-only branch');
+    assert.strictEqual(content.split("path.join(configDir, 'get-shit-done', 'hooks')").length, 2, 'the Codex hooks path appears once, behind the runtime check');
   });
 });
 

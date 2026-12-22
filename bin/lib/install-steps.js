@@ -371,7 +371,7 @@ function warnLeakedClaudePaths(ctx) {
 /**
  * Everything after the runtime's commands/skills: core skill, agents, metadata,
  * hooks, governance, manifest, scaffold, leak check. Exits on any copy failure.
- * @param {object} profile - { convertAgent, keepClaudePaths, agentFileName, installsHooks }
+ * @param {object} profile - { convertAgent, keepClaudePaths, agentFileName, installsHooks, installUpdateHook }
  */
 function installPayload(ctx, profile) {
   installCoreSkill(ctx);
@@ -380,13 +380,16 @@ function installPayload(ctx, profile) {
   if (profile.installsHooks) {
     installHooks(ctx);
   }
+  if (profile.installUpdateHook) {
+    profile.installUpdateHook(ctx);
+  }
 
   // Before the failures check below: a partial governance install must exit 1
   installGovernanceLayer(ctx);
 
   // Clear stale update cache so next session re-evaluates hook versions
-  // targetDir is e.g. ~/.claude/get-shit-done/, parent is the config dir
-  const updateCacheFile = path.join(path.dirname(ctx.targetDir), 'cache', 'gsd-update-check.json');
+  const cacheRoot = ctx.runtime === 'codex' ? ctx.targetDir : path.dirname(ctx.targetDir);
+  const updateCacheFile = path.join(cacheRoot, 'cache', 'gsd-update-check.json');
   try { fs.unlinkSync(updateCacheFile); } catch (e) { /* cache may not exist yet */ }
 
   if (ctx.failures.length > 0) {
