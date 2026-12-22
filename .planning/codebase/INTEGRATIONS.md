@@ -74,7 +74,7 @@
 - Per `CLAUDE.md`, branch protection on `main` requires 6 checks, and CodeQL and secret scanning run on the GitHub side (no CodeQL workflow file in the repo; remote settings not verified).
 
 **Dependabot:**
-- `.github/dependabot.yml` intends weekly npm updates, but the file is **not valid YAML** (mis-indented `directory` and `schedule` keys; Ruby's parser rejects line 3). Fix the indentation before relying on version update PRs.
+- `.github/dependabot.yml`: weekly npm updates. It was invalid YAML until PR #104 (2026-12-22) re-indented it.
 
 **Other GitHub config:** `.github/CODEOWNERS`, `.github/FUNDING.yml`, `.github/ISSUE_TEMPLATE/`, `.github/pull_request_template.md`
 

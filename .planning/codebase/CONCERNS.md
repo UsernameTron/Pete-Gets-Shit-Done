@@ -4,7 +4,7 @@
 
 Baseline at `a5fb02d`: `npm run test:coverage` passes, `npm run coverage:check` passes (95.73% lines, 86.41% branches), `node scripts/check-doc-drift.cjs` matches all 36 claims. None of the P1 items below is caught by the suite or CI.
 
-Suggested order: P1 secret scan, P1 uninstall deleting `CLAUDE.md`, P1 update path, then P2.
+Suggested order: P1 update path, then P2. The secret-scan and uninstall P1s were fixed in PR #104 (2026-12-22).
 
 ## Tech Debt
 
@@ -32,14 +32,14 @@ Suggested order: P1 secret scan, P1 uninstall deleting `CLAUDE.md`, P1 update pa
 
 ## Known Bugs
 
-**P1 - Governance secret-scan hook never matches:**
+**RESOLVED (PR #104) - Governance secret-scan hook never matched:** It now scans the staged diff's added lines, and a reinstall upgrades the old command in place. Remaining limit: as a PreToolUse hook it cannot see `git commit -a` or pathspec commits; moving it to a git pre-commit hook would close that.
 - Symptoms: Commits containing `API_KEY`, `password`, `ghp_` and similar are not blocked.
 - Files: `governance/templates/global/settings-hooks.json`
 - Trigger: The command runs `git diff --cached -S 'sk-ant-\|sk-proj-\|...'` without `--pickaxe-regex`, so git searches for that whole string literally. Reproduced in a scratch repo: staged `API_KEY="x"` produced 0 lines of output; `--pickaxe-regex -S 'API_KEY|password'` produced 8.
 - Workaround: GitHub push protection on the remote. No local protection.
 - Fix approach: Use `-G` with `-E`-style alternation or add `--pickaxe-regex`, and add a test that executes the hook command against a staged fake secret. Existing installs keep the broken command because edited or changed template hooks are not replaced (`bin/lib/governance.js`), so ship a migration.
 
-**P1 - Uninstall deletes a customized `CLAUDE.md`:**
+**RESOLVED (PR #104) - Uninstall deleted a customized `CLAUDE.md`:** It now deletes only a file byte-identical to the template. The `context/*.md` note below still applies.
 - Symptoms: `--uninstall` removes the user's global memory file, with no backup.
 - Files: `bin/lib/governance.js` (`uninstallGovernance`)
 - Trigger: Any `CLAUDE.md` in the target dir or its parent containing both `Global Claude Code Configuration` and `gsd`. Reproduced in a sandbox HOME: a customized file was deleted. Install deliberately preserves that same file.

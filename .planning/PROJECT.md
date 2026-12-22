@@ -9,8 +9,8 @@ A zero-dependency CommonJS plugin providing meta-prompting, context engineering,
 **Current milestone:** v3.1 CONDUCTOR — multi-harness orchestration (M06, Extension Factory Phase 6; accepted 2026-07-17, plan v2)
 **Previous:** v3.0 Milestone-Close Hardening (shipped 2026-07-16, 2 phases, 7 requirements, tag v3.0)
 **Package:** `get-shit-done-cc` v1.30.0
-**Tests:** 3,088 assertions / 617 suites, all passing
-**Coverage:** 95.73% lines (2026-12-22 run)
+**Tests:** 3,102 assertions / 619 suites, all passing
+**Coverage:** 95.74% lines (2026-12-22 run)
 **Post-v2.8, pre-v2.9:** the named-workflows suite (W1–W6, then W8–W13 via PR #47) shipped as standalone PRs outside the phase counter
 **Agents:** 17 active, 7 archived, 3 specialist — all tiered and quality-gated
 **Remote:** `git@github.com:UsernameTron/Pete-Gets-Shit-Done.git`
