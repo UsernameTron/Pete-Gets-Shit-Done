@@ -1,16 +1,16 @@
 === GSD ECOSYSTEM AUDIT REPORT ===
-Generated: 2026-12-22T16:38:48Z
-Scope: 17 agents in /Users/cpconnor/Pete-Gets-Shit-Done/.claude/worktrees/agent-a1f4a6e4799f33b44/agents
+Generated: 2026-12-22T20:03:27Z
+Scope: 17 agents in /Users/cpconnor/Pete-Gets-Shit-Done/.claude/worktrees/agent-a0777a687acae5e95/agents
 Installed: /Users/cpconnor/.claude/agents
 
 --- SUMMARY ---
 Overall verdict: PASS
-Frontmatter:    PASS: 0 findings
-Tool/Perms:     PASS: 0 findings
-Hygiene:        PASS: 0 findings
-Description:    PASS: 0 findings
-Naming:         PASS: 0 findings
-Install drift:  PASS: 0 findings
+Frontmatter:    PASS - 0 findings
+Tool/Perms:     PASS - 0 findings
+Hygiene:        PASS - 0 findings
+Description:    PASS - 0 findings
+Naming:         PASS - 0 findings
+Install drift:  PASS - 0 findings
 
 --- FRONTMATTER FINDINGS ---
 (none)
@@ -29,10 +29,12 @@ Install drift:  PASS: 0 findings
 
 --- INSTALL DRIFT FINDINGS ---
 (none)
-Informational: 8 agents differ from their installed copy on raw bytes (gsd-debugger, gsd-ecosystem-auditor, gsd-executor, gsd-planner, gsd-research-synthesizer, gsd-roadmapper, gsd-ui-researcher, gsd-validator-hub). All 8 are identical after installer path normalization ($HOME/.claude/ to ~/.claude/), so they are not drift.
 
 --- TOOL STATUS ---
-All six checks completed. YAML frontmatter parsed with a real YAML parser for all 17 agents. The agents/_archived/ subdirectory was excluded from scope (not a top-level gsd-*.md file).
+All six checks completed for all 17 agents.
+Install drift: path-normalized diff (installer $HOME/.claude/ rewrite) returned 0 differing lines for all 17 agents.
+Informational only: 8 agents differ from installed copy on raw bytes (gsd-debugger, gsd-ecosystem-auditor, gsd-executor, gsd-planner, gsd-research-synthesizer, gsd-roadmapper, gsd-ui-researcher, gsd-validator-hub). Path-form difference only, not drift.
+Scope note: agents/_archived/ is outside the agents/gsd-*.md glob and was not audited.
 
 --- RECOMMENDATIONS ---
 1. No action required. Re-audit after any agent change, plugin release, or install.
