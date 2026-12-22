@@ -216,6 +216,16 @@ function installMetadataFiles(ctx) {
   } else {
     ctx.failures.push('VERSION');
   }
+
+  // Record the clone this install came from; the update check and /gsd:update use only it
+  const sourceDir = path.resolve(__dirname, '..', '..');
+  const sourceDest = path.join(ctx.targetDir, 'get-shit-done', 'SOURCE');
+  fs.writeFileSync(sourceDest, sourceDir);
+  if (verifyFileInstalled(sourceDest, 'SOURCE')) {
+    console.log(`  ${green}✓${reset} Wrote SOURCE (${sourceDir})`);
+  } else {
+    ctx.failures.push('SOURCE');
+  }
 }
 
 /**

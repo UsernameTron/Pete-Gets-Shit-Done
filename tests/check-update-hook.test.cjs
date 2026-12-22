@@ -2,7 +2,7 @@
  * Tests for hooks/gsd-check-update.js
  *
  * The check-update hook is a SessionStart hook that detects the config
- * directory and spawns a background process for npm version checks.
+ * directory and spawns a background process that compares the installed version against the recorded clone.
  * We test the pure logic parts (config dir detection, cache dir creation)
  * rather than the background spawn behavior.
  */
@@ -34,6 +34,60 @@ afterEach(() => {
 describe('gsd-check-update hook', () => {
   const HOOK_PATH = path.join(__dirname, '..', 'hooks', 'gsd-check-update.js');
 
+  // ── Clone-only update source ───────────────────────────────
+
+  // Run the hook against a temp config dir and wait for the background child's cache
+  function runUpdateCheck(tmpDir, extraEnv = {}) {
+    const env = { ...process.env, CLAUDE_CONFIG_DIR: tmpDir, HOME: tmpDir, USERPROFILE: tmpDir, ...extraEnv };
+    delete env.GSD_UPDATE_SOURCE;
+    execFileSync(process.execPath, [HOOK_PATH], { env, cwd: tmpDir, timeout: 5000 });
+    const cacheFile = path.join(tmpDir, 'cache', 'gsd-update-check.json');
+    const sleeper = new Int32Array(new SharedArrayBuffer(4));
+    for (let i = 0; i < 100; i++) {
+      try { return JSON.parse(fs.readFileSync(cacheFile, 'utf8')); } catch (e) {}
+      Atomics.wait(sleeper, 0, 0, 50);
+    }
+    assert.fail('update cache was not written');
+  }
+
+  function makeInstall() {
+    const tmpDir = makeTmpDir();
+    fs.mkdirSync(path.join(tmpDir, 'get-shit-done'));
+    fs.writeFileSync(path.join(tmpDir, 'get-shit-done', 'VERSION'), '1.0.0');
+    return tmpDir;
+  }
+
+  it('compares against the clone recorded in SOURCE', () => {
+    const tmpDir = makeInstall();
+    const clone = makeTmpDir();
+    fs.writeFileSync(path.join(clone, 'package.json'), JSON.stringify({ version: '1.1.0' }));
+    fs.writeFileSync(path.join(tmpDir, 'get-shit-done', 'SOURCE'), clone + '\n');
+
+    const cache = runUpdateCheck(tmpDir);
+    assert.strictEqual(cache.source, 'fork');
+    assert.strictEqual(cache.latest, '1.1.0');
+    assert.strictEqual(cache.update_available, true);
+  });
+
+  it('reports unknown and never runs npm when no clone is recorded', { skip: process.platform === 'win32' }, () => {
+    const tmpDir = makeInstall();
+    const bin = makeTmpDir();
+    const marker = path.join(bin, 'npm-ran');
+    fs.writeFileSync(path.join(bin, 'npm'), `#!/bin/sh\ntouch "${marker}"\necho 9.9.9\n`, { mode: 0o755 });
+
+    const cache = runUpdateCheck(tmpDir, { PATH: `${bin}${path.delimiter}${process.env.PATH}` });
+    assert.strictEqual(cache.source, 'unknown');
+    assert.strictEqual(cache.latest, 'unknown');
+    assert.strictEqual(cache.update_available, false);
+    assert.ok(!fs.existsSync(marker), 'npm must not be invoked');
+  });
+
+  it('hook source has no npm lookup and no hardcoded clone path', () => {
+    const src = fs.readFileSync(HOOK_PATH, 'utf8');
+    assert.ok(!src.includes('npm view'));
+    assert.ok(!src.includes("'projects', 'Pete-Gets-Shit-Done'"));
+  });
+
   // ── detectConfigDir with CLAUDE_CONFIG_DIR ─────────────────
 
   it('detectConfigDir uses CLAUDE_CONFIG_DIR when set and VERSION exists', () => {
@@ -59,7 +113,7 @@ describe('gsd-check-update hook', () => {
         stdio: ['pipe', 'pipe', 'pipe'],
       });
     } catch (e) {
-      // Hook may exit with error if npm is not available, that's ok
+      // A non-zero exit is tolerated here; only the side effect is asserted
     }
 
     // The hook should have created a cache directory under the config dir
@@ -91,7 +145,7 @@ describe('gsd-check-update hook', () => {
         stdio: ['pipe', 'pipe', 'pipe'],
       });
     } catch (e) {
-      // Hook may exit with error if npm is not available, that's ok
+      // A non-zero exit is tolerated here; only the side effect is asserted
     }
 
     // Should create cache dir under .claude
