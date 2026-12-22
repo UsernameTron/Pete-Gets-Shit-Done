@@ -7,6 +7,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Secret-scan git pre-commit hook**: `/gsd:harden-repo --hooks` (and `--fix`) installs a pre-commit hook in the current repo that scans the staged index with `gsd-tools secret-scan --staged`. Because it runs inside git, it covers `git commit -a`, commits that name files and commits made outside Claude Code, which the Claude PreToolUse hook cannot see. It uses the same patterns as the CI scan, honors `.secretscanignore`, reports file, line and pattern name without printing the secret, and fails closed if the scan cannot run. It never overwrites an existing pre-commit hook or writes into a custom `core.hooksPath`
 - **`/gsd:checkpoint`, `/gsd:daily` and `/gsd:harden-repo` are now registered**: the command files sat in `get-shit-done/commands/gsd/`, which the installer does not register as slash commands. Moved to `commands/gsd/`. `/gsd:checkpoint` also now saves the note and next action it is given, which were previously dropped
 - **`/gsd:confidence` chained sweep** — health, quality audits, real build/test/lint, codebase-map refresh, doc sync, repo cleanliness, then one weighted SHIP-READY / FIX-FIRST / BLOCKED scorecard with a single gate before ship; shared build-verification reference (3852988, #73; review fixes 20b56e4, #74)
 - **GSD Chain Playbook** — documented command chains; Stop-hook session artifacts gitignored (aa9d2ab, #76)

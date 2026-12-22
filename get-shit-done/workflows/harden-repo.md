@@ -24,6 +24,9 @@ Parse `$ARGUMENTS` for flags:
 - `FIX` = true if `--fix` present, else false
 - `DRY_RUN` = true if `--dry-run` present, else false
 - `BRANCH` = value after `--branch`, default `main`
+- `HOOKS` = true if `--hooks` present, else false
+
+If `HOOKS` is true, run the secret-scan hook step below and stop. It is local only and needs no GitHub access.
 
 Verify gh is authenticated:
 
@@ -35,6 +38,24 @@ If this fails, tell the user:
 > gh CLI is not authenticated. Run `gh auth login` in your terminal, then retry.
 
 Stop here if auth fails.
+</step>
+
+<step name="secret_scan_hook">
+**Install the secret-scan git pre-commit hook (runs for `--hooks`, and after a successful `--fix`):**
+
+```bash
+node "$HOME/.claude/get-shit-done/bin/gsd-tools.cjs" harden-repo --hooks
+```
+
+The hook scans the staged index on every commit in this repository, so it also covers
+`git commit -a`, commits that name files, and commits made outside Claude Code.
+
+Parse the JSON output:
+- `installed: true`: report "Secret-scan pre-commit hook installed at {hookFile}".
+- `reason: "existing_hook"`: this repo already has its own pre-commit hook, which was left untouched. Tell the user to add `{hookLine}` to `{hookFile}`.
+- `reason: "custom_hooks_path"`: git is configured with `core.hooksPath = {hooksPath}`, so nothing was written. Tell the user to add `{hookLine}` to the pre-commit hook in that directory, or to run `git config --unset core.hooksPath` if the setting is stale.
+
+False positives go in `.secretscanignore` at the repo root (one glob per line).
 </step>
 
 <step name="audit">
@@ -134,6 +155,8 @@ If "Yes": Proceed to apply.
 ```bash
 node "$HOME/.claude/get-shit-done/bin/gsd-tools.cjs" harden-repo --branch BRANCH_VALUE --fix
 ```
+
+After a successful apply, also run the secret-scan hook step above.
 
 Parse the JSON result. Check:
 - `fixSuccess` — true if PUT succeeded
