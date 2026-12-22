@@ -131,22 +131,26 @@ function gitInvocations(text, cwd, depth = 0) {
     while (i < words.length && (/^[A-Za-z_]\w*=/.test(words[i]) || PREFIX_WORDS.has(words[i]) || (i > 0 && words[i].startsWith('-')))) i++;
     let name = path.basename(words[i] || '');
     if (name !== 'cd' && name !== 'echo' && name !== 'printf') {
-      // Look past wrappers for what really runs: git, or a shell that is
-      // given a script (-c) before any git word. NAME=value is never either.
+      // Look past wrappers for everything that may run, rather than picking
+      // one reading: the script of every shell word that is given one (-c),
+      // whatever eval is handed, and git itself. NAME=value is none of these.
       const base = (w) => (/^[A-Za-z_]\w*=/.test(w) ? '' : path.basename(w));
+      if (depth < 3) {
+        words.forEach((w, k) => {
+          if (k < i) return;
+          if (base(w) === 'eval') nested(words.slice(k + 1).join(' '), dir);
+          if (!SHELLS.has(base(w))) return;
+          const flag = words.findIndex((f, m) => m > k && /^-[a-z]*c$/.test(f));
+          if (flag !== -1) nested(words[flag + 1] || '', dir);
+        });
+      }
       const gitAt = words.findIndex((w, k) => k >= i && base(w) === 'git');
-      const shellAt = words.findIndex((w, k) => k >= i && (base(w) === 'eval' || (SHELLS.has(base(w))
-        && words.some((f, m) => m > k && (gitAt === -1 || m < gitAt) && /^-[a-z]*c$/.test(f)))));
-      if (shellAt !== -1 && (gitAt === -1 || shellAt < gitAt)) { i = shellAt; name = base(words[i]); }
-      else if (gitAt !== -1) { i = gitAt; name = 'git'; }
+      if (gitAt !== -1) i = gitAt;
+      name = gitAt !== -1 ? 'git' : '';
     }
     const rest = words.slice(i + 1);
     if (name === 'cd') {
       dir = enter(dir, rest.find(w => !w.startsWith('-')));
-    } else if (depth < 3 && (name === 'eval' || SHELLS.has(name))) {
-      const flag = rest.findIndex(w => /^-[a-z]*c$/.test(w));
-      const script = name === 'eval' ? rest.join(' ') : flag === -1 ? '' : rest[flag + 1] || '';
-      nested(script, dir);
     } else if (name === 'git') {
       const env = {};
       for (const w of words.slice(0, i)) {
@@ -174,14 +178,35 @@ function gitInvocations(text, cwd, depth = 0) {
 }
 
 // The guard runs git before the user has approved anything, possibly in a
-// repository it was just pointed at: no fsmonitor program, no hooks.
-const SAFE_GIT = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null'];
+// repository it was just pointed at. Nothing that repository's config names
+// may run: no fsmonitor program, no hooks, no filter drivers, and no bare
+// repository found by accident.
+const SAFE_GIT = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'safe.bareRepository=explicit'];
 
-function git(inv, args) {
-  const result = spawnSync('git', [...inv.dirOptions, ...SAFE_GIT, ...args], {
+function spawnGit(inv, args) {
+  return spawnSync('git', [...inv.dirOptions, ...SAFE_GIT, ...args], {
     cwd: inv.dir, encoding: 'utf8', timeout: 10000, maxBuffer: 64 * 1024 * 1024,
     stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, ...inv.env, GIT_OPTIONAL_LOCKS: '0', GIT_EDITOR: 'false' },
   });
+}
+
+// -c overrides that switch off every filter driver the repository configures.
+// Reading config runs nothing. ponytail: with the drivers off, a filtered file
+// whose stat data is stale (an LFS file just touched) can read as modified to
+// the push guard; refresh the index (`git status`) and push again.
+function filterOverrides(inv) {
+  if (!inv.filterOverrides) {
+    const listed = spawnGit(inv, ['config', '--name-only', '-z', '--get-regexp', '^filter\\..*\\.(clean|smudge|process)$']);
+    const drivers = new Set((listed.stdout || '').split('\0').filter(Boolean)
+      .map(key => key.slice('filter.'.length, key.lastIndexOf('.'))));
+    inv.filterOverrides = [...drivers].flatMap(d => ['clean=', 'smudge=', 'process=', 'required=false']
+      .flatMap(setting => ['-c', `filter.${d}.${setting}`]));
+  }
+  return inv.filterOverrides;
+}
+
+function git(inv, args) {
+  const result = spawnGit(inv, [...filterOverrides(inv), ...args]);
   return { ok: result.status === 0, status: result.status, out: result.stdout || '' };
 }
 
@@ -254,7 +279,10 @@ const CHECKS = {
   docs: {
     sub: 'commit',
     run(inv) {
-      const missing = ['CLAUDE.md', 'README.md', 'docs/DEVOPS-HANDOFF.md'].filter(f => !fs.existsSync(path.join(inv.dir, f)));
+      // The docs live at the repository root, wherever the commit is run from.
+      const top = git(inv, ['rev-parse', '--show-toplevel']);
+      const base = top.ok && top.out.trim() ? top.out.trim() : inv.dir;
+      const missing = ['CLAUDE.md', 'README.md', 'docs/DEVOPS-HANDOFF.md'].filter(f => !fs.existsSync(path.join(base, f)));
       return missing.length > 0 ? block(`Missing required docs: ${missing.join(' ')}. Create them before committing.`) : null;
     },
   },
@@ -327,7 +355,8 @@ function guard(check, input, cwd) {
       if (hits.length > 0) return block(`Blocked: attempting to stage private/generated files (${hits.slice(0, 5).join(', ')}).`);
     }
     // Worst case for the add: everything that could be staged from here.
-    return spec.run({ sub: spec.sub, args: check === 'private-files' ? ['-A'] : [], dir: cwd, dirOptions: [], env: {} });
+    const worstAdd = /(\s-[A-Za-z]*f|--force)/.test(command) ? ['-A', '-f'] : ['-A'];
+    return spec.run({ sub: spec.sub, args: check === 'private-files' ? worstAdd : [], dir: cwd, dirOptions: [], env: {} });
   }
   return null;
 }

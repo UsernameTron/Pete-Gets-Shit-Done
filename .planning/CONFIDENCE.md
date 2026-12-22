@@ -13,7 +13,7 @@ What was re-run on the final tree: planning health, UAT audit, the full test sui
 |-----|---------|--------|--------|
 | 1 | Planning health | PASS | `validate health`: healthy, 0 errors, 0 warnings |
 | 2 | Quality audits | WARN | 0 blocking / 2 warnings, both from crew `--assess` and both accepted. Core legs: deps PASS (`npm audit` 0), agents PASS, UAT 0 outstanding |
-| 3 | Build/test/lint | PASS | `build-verification: PASS`. Tests 3,175/3,175 across 623 suites; coverage 95.85% lines; `coverage:check` passes all three thresholds; `check-doc-drift` 36/36; `validate-doc-links` with the CI exclusions: 401 links valid. Lint and type-check SKIPPED (none defined) |
+| 3 | Build/test/lint | PASS | `build-verification: PASS`. Tests 3,177/3,177 across 623 suites; coverage 95.86% lines; `coverage:check` passes all three thresholds; `check-doc-drift` 36/36; `validate-doc-links` with the CI exclusions: 401 links valid. Lint and type-check SKIPPED (none defined) |
 | 4 | Codebase map | PASS | ARCHITECTURE.md and CONCERNS.md updated for the fixes; the other docs were refreshed earlier today |
 | 5 | Docs | PASS | drift fixed: 3 files (test and suite counts in README.md, docs/DEVOPS-HANDOFF.md, .planning/PROJECT.md). CHANGELOG carries every fix |
 | 6 | Repo cleanliness | PASS | 0 untracked, 0 gone branches, 0 files over 5MB, 0 orphans, 0 debug files |
@@ -22,7 +22,7 @@ What was re-run on the final tree: planning health, UAT audit, the full test sui
 
 1. **Installer reported success on a partial governance install.** Governance now installs before the failures check (`bin/lib/install-steps.js`).
 2. **`harden-repo --fix` could weaken branch protection.** The payload starts from current settings and only tightens; an empty push-restriction list is kept (`get-shit-done/bin/lib/harden-repo.cjs`).
-3. **Git guard hooks matched command text by substring.** The six guards call `gsd-tools git-guard <check>`, which reads the git subcommand (`get-shit-done/bin/lib/git-guard.cjs`). Three rounds of automated security review were applied on top.
+3. **Git guard hooks matched command text by substring.** The six guards call `gsd-tools git-guard <check>`, which reads the git subcommand (`get-shit-done/bin/lib/git-guard.cjs`). Six rounds of automated security review and one critic pass were applied on top.
 4. **Install overwrote and uninstall deleted edited context guides.** Guides are tracked by content hash (`bin/lib/governance.js`).
 5. **Stale-hook detection never fired.** It scans the directory hooks install to (`hooks/gsd-check-update.js`).
 6. **Ecosystem map was five months stale.** Regenerated: 239 components (81 commands, 76 workflows, 35 agents, 33 skills, 10 hooks).

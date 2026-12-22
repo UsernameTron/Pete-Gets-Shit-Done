@@ -16,6 +16,7 @@ function cleanupOrphanedFiles(configDir) {
   const orphanedFiles = [
     'hooks/gsd-notify.sh',  // Removed in v1.6.x
     'hooks/statusline.js',  // Renamed to gsd-statusline.js in v1.9.0
+    'hooks/gsd-workflow-guard.js',  // Removed 2026-04-17; would be reported as a stale hook forever
   ];
 
   for (const relPath of orphanedFiles) {

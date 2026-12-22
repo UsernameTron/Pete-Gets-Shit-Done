@@ -492,8 +492,13 @@ function uninstallGovernance(targetDir) {
       // Names come from the record file too: never follow one out of context/.
       if (path.basename(file) !== file) continue;
       const filePath = path.join(contextDir, file);
-      if (!fs.existsSync(filePath)) continue;
-      const current = fs.readFileSync(filePath);
+      // Names come from the record file: anything that is not a readable
+      // regular file ("..", a directory) is not a guide.
+      let current;
+      try {
+        if (!fs.statSync(filePath).isFile()) continue;
+        current = fs.readFileSync(filePath);
+      } catch (e) { continue; }
       const isTemplate = templateGuides.includes(file) && current.equals(fs.readFileSync(path.join(contextTemplates, file)));
       if (isTemplate || sha256(current) === recordedGuides[file]) {
         fs.unlinkSync(filePath);

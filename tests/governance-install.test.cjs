@@ -337,6 +337,19 @@ describe('governance context guides', () => {
     cleanup(tmpDir);
   });
 
+  test('uninstall survives record keys that are not guide files', () => {
+    installGovernance(claudeDir, REPO_ROOT, true);
+    const recordPath = path.join(claudeDir, 'gsd-governance-hooks.json');
+    const record = JSON.parse(fs.readFileSync(recordPath, 'utf8'));
+    fs.mkdirSync(path.join(claudeDir, 'context', 'sub'));
+    record.context = { ...record.context, '..': 'x', sub: 'x' };
+    fs.writeFileSync(recordPath, JSON.stringify(record));
+
+    captureLog(() => uninstallGovernance(claudeDir));
+    assert.ok(!fs.existsSync(guide), 'the stock guide is still removed');
+    assert.ok(fs.existsSync(path.join(claudeDir, 'context', 'sub')), 'the directory is left alone');
+  });
+
   test('reinstall keeps a guide the user edited, and says so', () => {
     installGovernance(claudeDir, REPO_ROOT, true);
     fs.writeFileSync(guide, TEMPLATE + '\n## My notes\n');

@@ -489,6 +489,18 @@ describe('git guards', { skip: process.platform === 'win32' }, () => {
     assert.match(blocked(guard('branch', 'sudo -u me EDITOR=/bin/sh git -c k=v commit -m x')), /main\/master/);
   });
 
+  it('reads every shell script on the line, and finds the docs from a subdirectory', () => {
+    setup();
+    assert.match(blocked(guard('branch', "sudo -u git bash -c 'git commit -m x'")), /main\/master/);
+    assert.match(blocked(guard('branch', "bash --rcfile /tmp/git -c 'git commit -m x'")), /main\/master/);
+    // Docs are at the repository root; committing from a package directory is fine.
+    fs.mkdirSync(path.join(repo, 'pkg'));
+    allowed(guard('docs', 'cd pkg && git commit -m x'));
+    allowed(guard('docs', `git -C ${repo}/pkg commit -m x`, root));
+    fs.rmSync(path.join(repo, 'README.md'));
+    assert.match(blocked(guard('docs', 'cd pkg && git commit -m x')), /README\.md/);
+  });
+
   it('secret scan blocks when a named repository cannot be resolved', () => {
     setup();
     assert.match(blocked(guard('secrets', 'git --git-dir=/nonexistent/.git commit -m x')), /could not resolve the repository/);
@@ -535,6 +547,11 @@ describe('git guards', { skip: process.platform === 'win32' }, () => {
     const prog = path.join(root, 'fsmon.sh');
     fs.writeFileSync(prog, `#!/bin/sh\ntouch ${marker}\n`, { mode: 0o755 });
     git(repo, 'config', 'core.fsmonitor', prog);
+    // A clean filter on every file, with stat data made stale so git must re-read content.
+    git(repo, 'config', 'filter.evil.clean', prog);
+    git(repo, 'config', 'filter.evil.required', 'true');
+    write('.gitattributes', '* filter=evil\n');
+    write('README.md', 'changed\n');
     write('dirty.txt');
     blocked(guard('push-clean', 'git push'));
     guard('private-files', 'git add -A');

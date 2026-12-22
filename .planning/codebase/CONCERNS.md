@@ -72,10 +72,10 @@ No P1 item is open. Suggested order is P2, starting with context guides on unins
 
 **P3 - Git guards read the command with a word splitter, not a shell:**
 - Risk: The guards (`gsd-tools git-guard <check>`) now read the git subcommand, so `git -C <dir> commit`, wrappers, later lines, `sh -c` and substitutions are guarded. They are a check on an agent's own mistakes, not a sandbox. Known gaps: git and shell aliases, scripts that call git, obfuscated spellings, `-C "$VAR"` (falls back to the current directory), a quoted parenthesis inside `$(...)`, and a substitution checked in the directory the line ends in. `git commit -a` and `git commit <paths>` are not checked for private files.
-- Risk: `git status` and `git add --dry-run` run inside the target repository before the tool call is approved. `core.fsmonitor` and hooks are disabled for those calls; configured clean/process filter drivers are not.
+- Risk: `git status` and `git add --dry-run` run inside the target repository before the tool call is approved. `core.fsmonitor`, hooks and configured filter drivers are disabled for those calls. With drivers off, a filtered file with stale stat data (an LFS file just touched) can read as modified to the push guard.
 - Files: `get-shit-done/bin/lib/git-guard.cjs`, `governance/templates/global/settings-hooks.json`
 - Current mitigation: The secret scan fails closed; the other guards fail safe. `/gsd:harden-repo --hooks` adds a git pre-commit secret scan that does not depend on command parsing.
-- Recommendations: Override filter drivers for guard git calls if untrusted repositories become a use case. A real shell parser is the upgrade path for the parsing gaps.
+- Recommendations: A real shell parser is the upgrade path for the parsing gaps.
 - Note: `git add -A`, `git add .` and directory adds are now judged by the files they would stage. A repository that tracks a root `state/`, `context/` or `outputs/` directory on purpose must edit the hook.
 
 **P3 - `harden-repo --fix` payload shapes are unit-tested only:**
