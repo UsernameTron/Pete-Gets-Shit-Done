@@ -36,10 +36,6 @@ const cacheFile = path.join(cacheDir, 'gsd-update-check.json');
 const projectVersionFile = path.join(projectConfigDir, 'get-shit-done', 'VERSION');
 const globalVersionFile = path.join(globalConfigDir, 'get-shit-done', 'VERSION');
 
-// Local fork checkout (this repo) — the truthful update source for
-// clone-based installs. See fork-aware lookup in the child script below.
-const forkPkgDefault = path.join(homeDir, 'projects', 'Pete-Gets-Shit-Done', 'package.json');
-
 // Ensure cache directory exists
 if (!fs.existsSync(cacheDir)) {
   fs.mkdirSync(cacheDir, { recursive: true });
@@ -49,7 +45,6 @@ if (!fs.existsSync(cacheDir)) {
 const child = spawn(process.execPath, ['-e', `
   const fs = require('fs');
   const path = require('path');
-  const { execSync } = require('child_process');
 
   const cacheFile = ${JSON.stringify(cacheFile)};
   const projectVersionFile = ${JSON.stringify(projectVersionFile)};
@@ -95,29 +90,42 @@ const child = spawn(process.execPath, ['-e', `
     } catch (e) {}
   }
 
-  // Fork-aware update source: this install comes from a local clone, not
-  // upstream npm — upstream version numbers are a different lineage, and
-  // nagging against them invites an update that overwrites the fork.
-  // Compare against the clone's package.json when present; fall back to
-  // npm only when no fork checkout exists. Override via GSD_UPDATE_SOURCE
-  // (path to a package.json).
+  // Update source is the clone this was installed from (recorded in
+  // get-shit-done/SOURCE); GSD_UPDATE_SOURCE (path to a package.json)
+  // overrides. The registry is never queried: it is a different lineage and
+  // installing from it would overwrite the fork (tasks/lessons.md [Distribution]).
   let latest = null;
-  let source = 'npm';
-  const forkPkg = process.env.GSD_UPDATE_SOURCE || ${JSON.stringify(forkPkgDefault)};
+  let source = 'unknown';
+  let commitChanged = false;
   try {
-    if (forkPkg && fs.existsSync(forkPkg)) {
-      const v = JSON.parse(fs.readFileSync(forkPkg, 'utf8')).version;
-      if (v) { latest = String(v).trim(); source = 'fork'; }
+    let pkgFile = process.env.GSD_UPDATE_SOURCE;
+    if (!pkgFile && configDir) {
+      const gsdDir = path.join(configDir, 'get-shit-done');
+      const clone = fs.readFileSync(path.join(gsdDir, 'SOURCE'), 'utf8').trim();
+      // A project-local SOURCE is a file a cloned repo can ship, so accept
+      // only an absolute local path: no relative paths, no network shares.
+      // Two leading separators in any mix (//, two backslashes, or one of each) is a share.
+      const isSep = (c) => c === '/' || c === String.fromCharCode(92);
+      const isShare = isSep(clone[0]) && isSep(clone[1]);
+      if (path.isAbsolute(clone) && !isShare) {
+        pkgFile = path.join(clone, 'package.json');
+        // Version numbers rarely change in a fork, so also compare the
+        // commit the install was made from with the clone's current HEAD.
+        try {
+          const installedCommit = fs.readFileSync(path.join(gsdDir, 'SOURCE_COMMIT'), 'utf8').trim();
+          const head = require('child_process')
+            .execFileSync('git', ['-C', clone, 'rev-parse', 'HEAD'], { cwd: path.dirname(process.execPath), encoding: 'utf8', timeout: 5000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
+            .trim();
+          commitChanged = Boolean(installedCommit) && Boolean(head) && installedCommit !== head;
+        } catch (e) {}
+      }
     }
+    const v = JSON.parse(fs.readFileSync(pkgFile, 'utf8')).version;
+    if (v) { latest = String(v).trim(); source = 'fork'; }
   } catch (e) {}
-  if (!latest) {
-    try {
-      latest = execSync('npm view get-shit-done-cc version', { encoding: 'utf8', timeout: 10000, windowsHide: true }).trim();
-    } catch (e) {}
-  }
 
   const result = {
-    update_available: latest && installed !== latest,
+    update_available: Boolean(latest) && (installed !== latest || commitChanged),
     installed,
     latest: latest || 'unknown',
     source,

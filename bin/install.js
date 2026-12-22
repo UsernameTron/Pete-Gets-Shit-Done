@@ -91,7 +91,7 @@ Please install a Linux-native Node.js inside WSL:
   curl -fsSL https://fnm.vercel.app/install | bash
   fnm install --lts
 
-Then re-run: npx get-shit-done-cc@latest
+Then re-run from your GSD clone: node bin/install.js
 `);
     process.exit(1);
   }

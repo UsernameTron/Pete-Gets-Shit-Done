@@ -9,7 +9,8 @@ Meta-prompting, context engineering, spec-driven development, safety hooks, and 
 Technical deep-dive: see [docs/README-technical.md](docs/README-technical.md).
 
 ```
-npx get-shit-done-cc@latest
+# from your GSD clone
+node bin/install.js
 ```
 
 Works on Mac, Windows, and Linux.
@@ -73,13 +74,14 @@ The full inventory:
 | Plugin subagents | 7 |
 | Session commands | 9 (`/prime`, `/wrap`, `/agents`, `/agent-setup`, etc.) |
 | Test suites | 619 |
-| Test assertions | 3,102 |
+| Test assertions | 3,111 |
 | Reference docs | 8 (CLI, skills, hooks, MCP, settings, subagents, threat model, necessity gate) |
 
 ## Getting Started
 
 ```
-npx get-shit-done-cc@latest
+# from your GSD clone
+node bin/install.js
 ```
 
 The installer asks two questions. That's it.
@@ -113,7 +115,8 @@ Verify it worked:
 GSD moves fast. Update when you remember to:
 
 ```
-npx get-shit-done-cc@latest
+# from your GSD clone (or run /gsd:update)
+git pull --ff-only && node bin/install.js --claude --global
 ```
 
 ## Non-interactive Install (Docker, CI, Scripts)

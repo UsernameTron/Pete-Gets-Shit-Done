@@ -216,6 +216,25 @@ function installMetadataFiles(ctx) {
   } else {
     ctx.failures.push('VERSION');
   }
+
+  // Record the clone this install came from; the update check and /gsd:update use only it
+  const sourceDir = path.resolve(__dirname, '..', '..');
+  const sourceDest = path.join(ctx.targetDir, 'get-shit-done', 'SOURCE');
+  fs.writeFileSync(sourceDest, sourceDir);
+  if (verifyFileInstalled(sourceDest, 'SOURCE')) {
+    console.log(`  ${green}✓${reset} Wrote SOURCE (${sourceDir})`);
+  } else {
+    ctx.failures.push('SOURCE');
+  }
+
+  // Record the commit too: the fork's version number rarely changes, so the
+  // update check compares commits. Not a git clone (or no git): skip it.
+  try {
+    const commit = require('child_process')
+      .execFileSync('git', ['-C', sourceDir, 'rev-parse', 'HEAD'], { cwd: sourceDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+      .trim();
+    if (commit) fs.writeFileSync(path.join(ctx.targetDir, 'get-shit-done', 'SOURCE_COMMIT'), commit);
+  } catch (e) {}
 }
 
 /**

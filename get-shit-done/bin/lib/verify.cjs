@@ -771,11 +771,11 @@ function checkAgentInstallation(ctx, results) {
     if (agentStatus.installed_agents.length === 0) {
       results.addIssue('warning', 'W010',
         `No GSD agents found in ${agentStatus.agents_dir} — Task(subagent_type="gsd-*") will fall back to general-purpose`,
-        'Run the GSD installer: npx get-shit-done-cc@latest');
+        'Reinstall from your GSD clone: node <clone>/bin/install.js --claude --global (or /gsd:update)');
     } else {
       results.addIssue('warning', 'W010',
         `Missing ${agentStatus.missing_agents.length} GSD agents: ${agentStatus.missing_agents.join(', ')} — affected workflows will fall back to general-purpose`,
-        'Run the GSD installer: npx get-shit-done-cc@latest');
+        'Reinstall from your GSD clone: node <clone>/bin/install.js --claude --global (or /gsd:update)');
     }
   } catch { /* intentional: agent installation check is non-blocking best-effort */ }
 }
