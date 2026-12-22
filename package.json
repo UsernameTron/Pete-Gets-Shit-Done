@@ -54,5 +54,9 @@
     "coverage:check": "c8 check-coverage --lines 90 && c8 check-coverage --per-file --lines 80 && c8 check-coverage --per-file --lines 95 --include get-shit-done/bin/lib/security.cjs",
     "test:e2e": "node scripts/run-e2e-tests.cjs",
     "test:e2e:smoke": "node scripts/run-e2e-tests.cjs --smoke"
+  },
+  "overrides": {
+    "glob": "^14.0.6",
+    "minimatch": "^11.0.8"
   }
 }
