@@ -1,57 +1,94 @@
 === GSD DEPENDENCY AUDIT REPORT ===
-Generated: 2026-10-26T12:01:24Z
-Scope: npm (package.json + package-lock.json, lockfileVersion 3)
-Project root: /Users/cpconnor/projects/Pete-Gets-Shit-Done
+Generated: 2026-12-22T16:38:54Z
+Scope: npm (package.json, package-lock.json lockfileVersion 3)
+Project root: /Users/cpconnor/Pete-Gets-Shit-Done/.claude/worktrees/agent-a84f978a97b98c5b3
 
 --- SUMMARY ---
-Overall verdict: PASS
-Security: PASS — 0 critical, 0 high, 0 moderate, 0 low
-Staleness: PASS — 0 packages flagged
-Licenses:  PASS — 0 packages flagged
+Overall verdict: FLAG
+Security: FLAG - 0 critical, 0 high, 5 moderate, 0 low
+Staleness: FLAG - 2 packages flagged
+Licenses:  PASS - 0 packages flagged
 
 --- SECURITY FINDINGS ---
-(none)
+MODERATE glob@13.0.6 → 13.0.7 (advisory 1 of 2 on glob; advisory 2 has no fix in 13.x)
+  CVE: not provided by audit (GHSA-3g3m-2fjr-6pw4, CWE-400)
+  Advisory: https://github.com/advisories/GHSA-3g3m-2fjr-6pw4
+  Path: via c8@11.0.0 → test-exclude@8.0.0 → glob@13.0.6 (dev)
+  Fix: npm update glob (lockfile-only, within test-exclude's ^13.0.6 range)
+
+MODERATE glob@13.0.6 → 14.0.6 or later (GHSA-qxr8-q827-836c; 13.0.7 is still inside its range)
+  CVE: not provided by audit (CWE-400, CWE-405, CWE-770)
+  Advisory: https://github.com/advisories/GHSA-qxr8-q827-836c
+  Path: via c8@11.0.0 → test-exclude@8.0.0 → glob@13.0.6 (dev)
+  Fix: no fix within glob 13.x. Requires a package.json overrides entry for glob >=14.0.6, or a test-exclude release that leaves glob ^13.
+
+MODERATE minimatch@10.2.3 → 11.0.8 or later (GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4)
+  CVE: not provided by audit (CWE-405 and CWE-116)
+  Advisory: https://github.com/advisories/GHSA-g3hv-75wg-m249
+  Advisory: https://github.com/advisories/GHSA-c859-jr93-m5j4
+  Path: via c8@11.0.0 → test-exclude@8.0.0 → minimatch@10.2.3 (dev)
+  Fix: no fix within minimatch 10.x (10.2.6 is still in range). Requires a package.json overrides entry for minimatch >=11.0.8, or a test-exclude release that leaves minimatch ^10.
+
+MODERATE semver@7.7.4 → 7.8.6 (GHSA-rfgr-cjwv-66j6)
+  CVE: not provided by audit (CWE-400, CWE-770)
+  Advisory: https://github.com/advisories/GHSA-rfgr-cjwv-66j6
+  Path: via c8@11.0.0 → istanbul-lib-report@3.0.1 → make-dir@4.0.0 → semver@7.7.4 (dev)
+  Fix: npm update semver (lockfile-only, within the existing ^7 range)
 
 --- STALENESS FINDINGS ---
-(none)
+glob@13.0.6 → 13.0.7 (patch) - patch fixes GHSA-3g3m-2fjr-6pw4; the second glob advisory still applies at 13.0.7
+  Last release: 2026-11-06 (13.0.7)
+  Prod/Dev: dev
+
+semver@7.7.4 → 7.8.6 (patch) - patch fixes GHSA-rfgr-cjwv-66j6
+  Last release: 2026-11-02 (7.8.6)
+  Prod/Dev: dev
 
 --- LICENSE FINDINGS ---
 (none)
 
 --- TOOL STATUS ---
-(all tools present)
+(all tools present: npm 10.9.4 audit and registry queries succeeded, no retries needed)
 
 --- RECOMMENDATIONS ---
-1. No action required. Re-audit after any dependency change, or before the next release.
+1. Lockfile-only in-range fixes: run `npm update semver` and `npm update glob`, then `npm audit`. This clears GHSA-rfgr-cjwv-66j6 and GHSA-3g3m-2fjr-6pw4. Lockfile changes need explicit approval under the global CLAUDE.md rules.
+2. Clear the remaining minimatch and glob advisories (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4, GHSA-qxr8-q827-836c): add `overrides` to package.json pinning minimatch >=11.0.8 and glob >=14.0.6, then run `npm test` and `npm run test:coverage`, since test-exclude calls both packages directly. Alternative: wait for a test-exclude release that moves off minimatch 10 and glob 13.
+3. Do not bump c8 to clear these. c8@12.0.0 (released 2026-07-14) still depends on test-exclude ^8.0.0, so it does not remove the vulnerable transitive packages.
+4. Do not run `npm audit fix --force`. The tool's suggested fix for minimatch and c8 is c8@9.1.0, a semver-major downgrade.
+5. No production exposure: the manifest has no runtime dependencies and the package `files` list excludes node_modules. All five findings are dev-only.
 
 === END REPORT ===
 
 ## DETAILED FINDINGS
 
 Project structure
-- Manifest type: npm. package.json declares only `devDependencies` (c8@^11.0.0, esbuild@^0.28.1) and no `dependencies`, `peerDependencies`, or `optionalDependencies`. Production: 0 (dev-only project). The published package get-shit-done-cc@1.30.0 ships no runtime npm dependencies (`files` excludes node_modules).
-- Lockfile: package-lock.json, lockfileVersion 3, 82 locked packages (plus root). 26 are esbuild platform binaries, of which only the darwin-arm64 binary is installed on this host.
-- No other supported manifests at the checkout root (no pyproject.toml, requirements*.txt, Cargo.toml, go.mod, Gemfile, composer.json, or pnpm/yarn lockfiles).
+- Manifest type: npm. package.json declares only devDependencies: c8@^11.0.0 and esbuild@^0.28.1. Production: 0 (dev-only project).
+- package-lock.json is lockfileVersion 3 with 82 locked packages plus the root.
+- package.json and package-lock.json are byte-identical (sha256 match) to /Users/cpconnor/Pete-Gets-Shit-Done/package.json and /Users/cpconnor/Pete-Gets-Shit-Done/package-lock.json.
+- No other supported manifests at root or one directory level down.
 
 Security
-- `npm audit --json` (and `npm audit --package-lock-only --json`) ran against the checkout lockfile and returned 0 vulnerabilities across all severities. brace-expansion resolves to 5.0.12 in the checkout lockfile, above the patched version for each advisory previously reported against 5.0.8.
-- Superseded report: an earlier report at the checkout path (generated 2026-10-26T11:04:53Z) listed four brace-expansion advisories at 5.0.8. That report was generated from a different worktree's lockfile, not this checkout's. This report replaces it. Re-run the audit if a lockfile at 5.0.8 is ever merged to main.
-- No CVE IDs are listed because none were reported.
+- npm audit --package-lock-only --json returned exit 1 (vulnerabilities found) and parsed cleanly. Metadata: 0 info, 0 low, 5 moderate, 0 high, 0 critical.
+- Five advisories total: two on glob, two on minimatch, one on semver. c8 and test-exclude appear in the count because they carry the affected packages.
+- No node_modules is present. Results reflect lockfile resolution only.
+- npm audit fix --dry-run reports 0 changes. The fix must be applied with explicit overrides or the in-range updates above.
+- The audit output does not provide CVE IDs. Advisory IDs are GHSA and CWE values only.
 
-Version currency (direct dependencies)
-- c8: installed 11.0.0. Latest 12.0.0 is a major version behind. Dev dependency: noted here only, not flagged, per policy.
-- esbuild: installed 0.28.1. Latest 0.28.2 is patch-level with no associated CVE in the audit output: silent per policy.
-- Last-release dates were not checked against the registry, since no staleness finding was triggered.
+Version currency
+- c8: installed 11.0.0 (released 2026-02-22). Latest 12.0.0 (released 2026-07-14) is one major ahead. Dev dependency: noted, not flagged.
+- esbuild: installed 0.28.1 (released 2026-06-11). Latest 0.28.2 (released 2026-08-08) is a patch with no associated advisory. Silent per policy.
+- npm outdated returned an empty result against the lockfile-only tree, so currency was checked with npm view against the registry.
+- No direct or transitive package was flagged for 2+ years without release.
 
-Licenses (from installed package.json `license` fields)
-- Installed licenses: MIT, ISC, BSD-3-Clause, and BlueOak-1.0.0 (glob, minimatch, minipass, path-scurry, lru-cache; all dev-only transitive deps of c8). BlueOak-1.0.0 is a short permissive license with no copyleft terms. It is not on the enumerated default allowlist but is a standard SPDX identifier, not custom or unclear, so it is classified PASS. Add it to an explicit allowlist in a LICENSE-POLICY.md if you want it recorded.
-- The project has no license policy file (no LICENSE-POLICY.md or dependencies-policy.yml), so default rules apply. The root project is MIT.
-- The npm lockfile does not store license fields. License data came from installed node_modules package.json files.
-- Optional peer note: c8 declares optional peer `monocart-coverage-reports`. It is not installed and not in the lockfile. Not a finding.
+Licenses
+- Lockfile license fields: MIT 62, ISC 12, BlueOak-1.0.0 5, BSD-3-Clause 3. All 82 locked packages carry a license field. Root project is MIT.
+- BlueOak-1.0.0 covers glob, lru-cache, minimatch, minipass, and path-scurry. It is permissive with no copyleft terms. It is not in the default enumerated allowlist, but it is a standard SPDX identifier, so it is classified PASS. Add it to an explicit allowlist if you want it recorded.
+- No LICENSE-POLICY.md or dependencies-policy.yml exists. Default rules apply.
+
+Verdict handling
+- The staleness rules say a patch that fixes a CVE is BLOCK, while the verdict table reserves BLOCK for critical or high CVEs. The five findings are moderate, so the verdict table governs and the dimension is FLAG.
 
 Audit confidence
-- Security: high. npm audit ran against the checkout lockfile and returned structured JSON.
-- Staleness: high for the two direct dependencies, checked via `npm outdated --json` against installed node_modules.
-- Licenses: high for installed packages. Uninstalled esbuild platform binaries have no license data locally; they are esbuild platform packages under the same upstream MIT license and are not shipped.
-
-=== END DETAILED FINDINGS ===
+- Security: high. Structured JSON from a live advisory lookup.
+- Staleness: high for the flagged items, checked against registry release dates.
+- Licenses: high for lockfile license fields.

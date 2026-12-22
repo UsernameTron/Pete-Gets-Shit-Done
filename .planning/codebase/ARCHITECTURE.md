@@ -1,151 +1,179 @@
 # Architecture
 
-**Analysis Date:** 2026-10-26
+**Analysis Date:** 2026-12-22
 
 ## Pattern Overview
 
-**Overall:** Meta-prompting framework: markdown-as-code (commands, workflows, agents, templates) interpreted by an AI runtime, backed by a deterministic Node.js CLI (`gsd-tools.cjs`) and a multi-runtime installer. Distributed as the npm package `get-shit-done-cc` (v1.30.0, `package.json`; `bin` -> `bin/install.js`).
+**Overall:** Meta-prompting framework. Markdown-as-code (commands, workflows, agents, templates) interpreted by an AI runtime, backed by a deterministic Node.js CLI (`get-shit-done/bin/gsd-tools.cjs`) and a multi-runtime installer (`bin/install.js`). npm package `get-shit-done-cc` 1.30.0 (`package.json`), Node >= 20.
 
 **Key Characteristics:**
-- Non-deterministic reasoning lives in markdown prompts (`commands/gsd/*.md`, `get-shit-done/workflows/*.md`, `agents/*.md`); deterministic bookkeeping (state, roadmap, phases, git, validation) lives in `get-shit-done/bin/gsd-tools.cjs` and `get-shit-done/bin/lib/*.cjs`, called from workflows via `Bash`.
-- Layered, test-enforced module dependency direction in `get-shit-done/bin/lib/` (Layer 3 -> 0, never upward). Enforced by `tests/architecture.test.cjs`.
-- One source tree, eight runtimes: the installer converts Claude-format commands/agents into each runtime's format (claude, opencode, gemini, codex, copilot, antigravity, cursor, windsurf).
-- Imperative install, not a declarative plugin: no root `.claude-plugin/plugin.json`; the installer copies files and edits the target runtime's settings. Declarative Claude Code plugins are bundled under `plugins/`.
-- Root `lib/` holds only data (`lib/ci-patterns.json`, `lib/injection-patterns.json`). There is no root `skills/` directory and no `classify.cjs` anywhere in the repo; the CLAUDE.md architecture sketch listing `lib/core.cjs`, `lib/classify.cjs`, `skills/` is out of date. The runtime modules live in `get-shit-done/bin/lib/`.
+- Reasoning lives in markdown prompts (`commands/gsd/*.md`, `get-shit-done/workflows/*.md`, `agents/*.md`). Bookkeeping (state, roadmap, phases, commits, validation) lives in `get-shit-done/bin/lib/*.cjs`, called from prompts through Bash.
+- CLI modules follow a test-enforced downward dependency direction (`tests/architecture.test.cjs`).
+- One source tree, eight runtimes: claude, opencode, gemini, codex, copilot, antigravity, cursor, windsurf. The installer converts Claude-format files per runtime.
+- Imperative install: the installer copies files and edits runtime settings. There is no root `.claude-plugin/`.
+- Root `lib/` holds data only (`lib/injection-patterns.json`, `lib/ci-patterns.json`). Runtime code is in `get-shit-done/bin/lib/`.
 
 ## Layers
 
 **Command layer (prompts):**
-- Purpose: User-facing slash commands (`/gsd:<name>`), 68 files.
-- Location: `commands/gsd/*.md` (plus 4 extra in `get-shit-done/commands/gsd/`: `checkpoint.md`, `daily.md`, `harden-repo.md`, `workstreams.md`)
-- Contains: YAML frontmatter (`name: gsd:<cmd>`, `description`, `argument-hint`, `allowed-tools`) plus `<objective>`/process XML-ish blocks that delegate to workflows.
-- Depends on: `get-shit-done/workflows/`, `get-shit-done/references/`
-- Used by: the AI runtime on slash command invocation.
+- Purpose: User-facing slash commands `/gsd:<name>` (71 files).
+- Location: `commands/gsd/*.md`
+- Contains: YAML frontmatter (`name`, `description`, `argument-hint`, `allowed-tools`) plus an objective and `@~/.claude/get-shit-done/workflows/...` includes.
+- Depends on: workflows, `get-shit-done/references/`. Some commands are inline with no workflow (e.g. `debug.md`, `set-profile.md`, `join-discord.md`, `thread.md`, `workstreams.md`), marked with a `<!-- workflow-exemption: inline ... -->` comment.
+- Used by: the AI runtime.
 
 **Workflow layer (prompts):**
-- Purpose: Step-by-step orchestration logic for each command, 76 files.
+- Purpose: Step-by-step orchestration (76 files).
 - Location: `get-shit-done/workflows/*.md`
-- Depends on: `gsd-tools.cjs` calls, `get-shit-done/templates/`, `get-shit-done/references/`, subagents in `agents/`
-- Used by: commands.
+- Depends on: `gsd-tools.cjs`, `get-shit-done/templates/`, `get-shit-done/references/`, `agents/`
+- Used by: commands and other workflows.
 
 **Agent layer (prompts):**
-- Purpose: Subagent role definitions spawned by workflows (planner, executor, verifier, debugger, codebase-mapper, validator-hub, roadmapper, researchers, UI agents, auditors).
-- Location: `agents/gsd-*.md` (17 active); retired ones in `agents/_archived/`; project-scoped helpers in `.claude/agents/` (`docs-sync.md`, `plugin-developer.md`, `test-runner.md`).
+- Purpose: Subagent role definitions spawned by workflows.
+- Location: `agents/gsd-*.md` (17). Retired agents in `agents/_archived/`. Project-only agents in `.claude/agents/`.
+- Used by: workflows via `Task(subagent_type="gsd-...")`.
 
 **CLI tool layer (code):**
-- Purpose: Deterministic operations behind `node get-shit-done/bin/gsd-tools.cjs <command> ...`.
-- Location: `get-shit-done/bin/gsd-tools.cjs` (839 lines, router only) and `get-shit-done/bin/lib/*.cjs` (23 modules).
-- Internal module layers (from `tests/architecture.test.cjs`):
-  - Layer 0 (leaf): `model-profiles.cjs`, `security.cjs`
-  - Layer 1: `core.cjs` (may require only `model-profiles.cjs`)
+- Purpose: Deterministic operations.
+- Location: `get-shit-done/bin/gsd-tools.cjs` (839 lines, routing and flag parsing) and `get-shit-done/bin/lib/*.cjs` (23 modules).
+- Module layers per `tests/architecture.test.cjs`:
+  - Layer 0: `model-profiles.cjs`, `security.cjs`
+  - Layer 1: `core.cjs` (requires only `model-profiles.cjs`)
   - Layer 2: `frontmatter.cjs`, `config.cjs`, `state.cjs`, `history.cjs`
-  - Layer 3 (everything else, auto-assigned): `phase.cjs`, `roadmap.cjs`, `verify.cjs`, `template.cjs`, `milestone.cjs`, `commands.cjs`, `init.cjs`, `workstream.cjs`, `checkpoint.cjs`, `daily.cjs`, `harden-repo.cjs`, `uat.cjs`, `uat-patterns.cjs`, `uat-runner.cjs`, `profile-pipeline.cjs`, `profile-output.cjs`
-- Rule: lazy `require()` inside functions follows the same downward direction.
+  - Layer 3 (all others, assigned automatically): `checkpoint.cjs`, `commands.cjs`, `daily.cjs`, `harden-repo.cjs`, `init.cjs`, `milestone.cjs`, `phase.cjs`, `profile-output.cjs`, `profile-pipeline.cjs`, `roadmap.cjs`, `template.cjs`, `uat.cjs`, `uat-patterns.cjs`, `uat-runner.cjs`, `verify.cjs`, `workstream.cjs`
+- Used by: commands, workflows, agents.
 
 **Installer layer (code):**
-- Purpose: Install/uninstall GSD into a runtime's config dir.
-- Location: `bin/install.js` (359 lines: arg parsing, interactive runtime/location prompts, dispatch) over `bin/lib/`:
-  - `install-core.js`: `install()`, `uninstall()`, `installAllRuntimes()`; builds a `ctx` (`isGlobal`, `runtime`, `targetDir`, `pathPrefix`, `failures`), calls `saveLocalPatches` and `cleanupOrphanedFiles`, then delegates to the runtime module.
-  - `runtimes/<name>.js` (8 files): each exports `{ install(ctx), uninstall(ctx) }`; selected by the `RUNTIMES` table in `install-core.js`. Unknown names fall back to `claude`.
-  - `converters/<name>.js` + `converters/shared.js`: pure Claude-to-runtime content/frontmatter converters (antigravity, codex, copilot, cursor, gemini, opencode, windsurf).
-  - `install-steps.js`: reusable steps (`installNestedCommands`, `installPrefixedSkills`, `installScopedSkills`, `installPayload`, `cleanupOrphanedFiles`, `verifyInstalled`).
-  - `uninstall-steps.js`: mirror removal steps (`removeNestedCommands`, `removeSkillDirs`, `removeGsdFiles`, `removeSharedArtifacts`).
-  - `settings.js`, `settings-hooks.js`: read/write runtime settings JSON, hook registration and validation.
-  - `manifest.js`: file manifest, local-patch preservation (`saveLocalPatches`, `reportLocalPatches`).
-  - `toml.js`, `toml-lexer.js`, `codex-config.js`, `codex-hooks-feature.js`: Codex TOML config handling.
-  - `governance.js`: governance layer install/uninstall (CLAUDE.md, hooks, permissions, plugins, scaffold).
-  - `copy.js`, `paths.js`, `attribution.js`, `copilot-instructions.js`, `cli-options.js`, `colors.js`: helpers.
-- Also: `bin/setup-from-clone.js` (`npm run setup`).
-- `bin/install.js` re-exports internals for tests ("Test-only exports") and only runs main logic when executed directly.
+- Purpose: Install and uninstall GSD into a runtime config directory.
+- Location: `bin/install.js` (359 lines: argv parsing, prompts, dispatch, test-only exports under `GSD_TEST_MODE`) over `bin/lib/`:
+  - `install-core.js`: `install()`, `uninstall()`, `installAllRuntimes()`, `finishInstall()`, statusline prompt, `RUNTIMES` table
+  - `runtimes/<name>.js`: each exports `{ install(ctx), uninstall(ctx) }`
+  - `converters/<name>.js` and `converters/shared.js`: content and frontmatter conversion
+  - `install-steps.js`, `uninstall-steps.js`: shared steps
+  - `settings.js`, `settings-hooks.js`: settings JSON and hook registration
+  - `governance.js`: governance layer, plugins, project scaffold
+  - `manifest.js`: file manifest and local-patch preservation
+  - `toml.js`, `toml-lexer.js`, `codex-config.js`, `codex-hooks-feature.js`: Codex TOML
+  - `copy.js`, `paths.js`, `attribution.js`, `copilot-instructions.js`, `colors.js`, `cli-options.js` (shared mutable flags that `bin/install.js` fills in)
 
 **Hook layer (code):**
-- Purpose: Runtime security/observability hooks.
-- Location: source `hooks/gsd-*.js` (check-update, config-protection, context-monitor, cost-tracker, prompt-guard, spawn-tracker, statusline); shipped copies in `hooks/dist/` produced by `scripts/build-hooks.js` (syntax-validates with `vm`, copies; `npm run build:hooks`, run on `prepublishOnly`).
-- Pattern data: `lib/injection-patterns.json`, `lib/ci-patterns.json`.
+- Purpose: Runtime security and observability.
+- Location: sources `hooks/gsd-*.js` (check-update, config-protection, context-monitor, cost-tracker, prompt-guard, spawn-tracker, statusline). `scripts/build-hooks.js` writes `hooks/dist/`, which the installer copies.
 
 **Governance and plugin layer:**
-- `governance/` (templates, `scripts/*.sh`, shell tests) installed into Claude config by `bin/lib/governance.js`.
-- `plugins/claude-code-factory/` and `plugins/claude-mcp-ecosystem/`: declarative Claude Code plugins (skills, agents, commands).
+- `governance/templates/{global,project,context}/`, `governance/scripts/*.sh`, `governance/tests/*.sh`.
+- `plugins/claude-code-factory/`, `plugins/claude-mcp-ecosystem/`: skills, agents, commands. Registered with `--plugins`.
 
 ## Data Flow
 
 **Slash command execution:**
 
-1. User runs `/gsd:<cmd>`; runtime loads `commands/gsd/<cmd>.md`.
-2. Command loads its workflow in `get-shit-done/workflows/`.
-3. Workflow runs `node .../gsd-tools.cjs init <workflow>` (e.g. `init execute-phase`) to get a JSON context blob, then spawns agents from `agents/` (wave-based parallel execution).
-4. Agents and workflow mutate planning state through `gsd-tools.cjs` (`state`, `phase`, `roadmap`, `commit`, `frontmatter`, `verify`), writing under `.planning/`.
+1. User runs `/gsd:<cmd>`; the runtime loads `commands/gsd/<cmd>.md`.
+2. The command includes its workflow from `get-shit-done/workflows/`.
+3. The workflow runs `gsd-tools.cjs init <workflow>` for a JSON context blob.
+4. The workflow spawns agents (`gsd-executor` in waves for `execute-phase.md`, then `gsd-verifier`).
+5. Agents and workflows update `.planning/` through `gsd-tools.cjs` (`state`, `phase`, `roadmap`, `commit`, `frontmatter`, `verify`).
 
-**gsd-tools dispatch:**
+**gsd-tools dispatch (`get-shit-done/bin/gsd-tools.cjs`):**
 
-1. `main()` in `get-shit-done/bin/gsd-tools.cjs` strips `--cwd`, resolves the worktree root via `core.resolveWorktreeRoot` when `.planning/` is absent.
-2. `runCommand(command, args, cwd, raw)` looks up `command` in the top-level `COMMANDS` table via `lookup()` (own-property check, so inherited keys like `constructor` are unknown) and awaits the handler; no match -> `error("Unknown command: ...")`.
-3. Grouped commands use `subcommands(TABLE, fallback)`; per-group tables are `STATE_SUBCOMMANDS`, `TEMPLATE_SUBCOMMANDS`, `FRONTMATTER_SUBCOMMANDS`, `UAT_SUBCOMMANDS`, `TODO_SUBCOMMANDS`, `WORKSTREAM_SUBCOMMANDS`, `INIT_WORKFLOWS`, etc. Unknown subcommands use `unknownSubcommand(message)`.
-4. Handlers parse flags with `parseNamedArgs`, `parseMultiwordArg`, `flagValue`, `flagInt`, `filesAfterFlag`, then call `cmdXxx(cwd, ..., raw)` in a lib module, which outputs through `core.output`.
+1. `main()` handles global flags: `--cwd`, `--ws` (or `GSD_WORKSTREAM`, or the active-workstream file), `--raw`, `--pick <field>`.
+2. It resolves the worktree root when `.planning/` is absent, then the project root (`findProjectRoot`) except for commands in `SKIP_ROOT_RESOLUTION`.
+3. `runCommand()` looks up the handler in `COMMANDS` with own-property `lookup()`.
+4. Grouped commands route through `subcommands(TABLE, fallback)`.
+5. The handler calls `cmdXxx(cwd, ..., raw)`, which prints through `core.output()`. JSON over 50,000 characters goes to a temp file and prints as `@file:<path>`.
 
 **Install flow:**
 
-1. `bin/install.js` parses flags (`--claude`, `--all`, `--global`/`--local`, `--uninstall`, `--no-governance`, `--scaffold`, `--plugins`, `--config-dir`) or prompts interactively.
-2. `installAllRuntimes(runtimes, isGlobal, ...)` -> `install(isGlobal, runtime)` in `bin/lib/install-core.js`.
-3. `install()` builds `ctx`, saves local patches, cleans orphaned files, then `RUNTIMES[runtime].install(ctx)` runs steps from `install-steps.js`, applies converters for non-Claude runtimes, writes settings via `settings-hooks.js`/`settings.js`, writes the manifest.
-4. `writeSettings` and `finishInstall` finalize (statusline etc.); governance steps run for the Claude runtime.
+1. `bin/install.js` parses flags or prompts for runtime and location.
+2. `installAllRuntimes()` calls `install(isGlobal, runtime)` per runtime (`bin/lib/install-core.js`).
+3. `install()` builds `ctx`, runs `saveLocalPatches` and `cleanupOrphanedFiles`, then calls the runtime module.
+4. The runtime module installs commands or skills, then `installPayload(ctx, profile)` in `bin/lib/install-steps.js`: core payload, agents, metadata files, hooks, manifest, governance (Claude only), optional scaffold, leaked-path warning.
+5. `finishInstall()` writes settings and the statusline.
 
 **State Management:**
-- Project state is plain files under `.planning/` (`STATE.md`, `ROADMAP.md`, `PROJECT.md`, `config.json`, `phases/`, `milestones/`, `codebase/`), read and written by `state.cjs`, `roadmap.cjs`, `phase.cjs`, `milestone.cjs`, `config.cjs`, `history.cjs`. Workstreams isolate state per stream (`workstream.cjs`). No database.
+- Plain files under `.planning/` (`STATE.md`, `ROADMAP.md`, `PROJECT.md`, `config.json`, `CHECKPOINT.json`, `phases/`, `milestones/`, `codebase/`). Workstreams isolate state (`workstream.cjs`). No database.
 
 ## Key Abstractions
 
 **COMMANDS dispatch table:**
-- Purpose: Map CLI command name -> `(args, cwd, raw)` handler.
-- Examples: `get-shit-done/bin/gsd-tools.cjs` (`COMMANDS`, `subcommands`, `lookup`).
-- Pattern: Table-driven routing with composable sub-tables; add a command by adding an entry, not a switch case.
+- Purpose: Map command name to `(args, cwd, raw)` handler.
+- Examples: `get-shit-done/bin/gsd-tools.cjs` (`COMMANDS`, `STATE_SUBCOMMANDS`, `INIT_WORKFLOWS`, `WORKSTREAM_SUBCOMMANDS`)
+- Pattern: Table-driven routing. Add an entry, never a switch case.
 
 **Runtime module contract:**
-- Purpose: Per-runtime install/uninstall behavior.
-- Examples: `bin/lib/runtimes/claude.js`, `bin/lib/runtimes/codex.js`, `bin/lib/runtimes/opencode.js`.
-- Pattern: `module.exports = { install(ctx), uninstall(ctx) }`; a `PROFILE` object (e.g. `{ installsHooks: true }`) passed to `installPayload(ctx, PROFILE)`; shared steps in `install-steps.js`.
+- Purpose: Per-runtime install behavior.
+- Examples: `bin/lib/runtimes/claude.js`, `bin/lib/runtimes/codex.js`
+- Pattern:
+
+```js
+const PROFILE = { installsHooks: true };
+
+function install(ctx) {
+  installNestedCommands(ctx);
+  installPayload(ctx, PROFILE);
+  const result = loadRuntimeSettings(ctx);
+  registerSettingsHooks(ctx, result.settings, { post: 'PostToolUse', pre: 'PreToolUse' });
+  return result;
+}
+```
+
+**Hook registry:**
+- Purpose: Declarative list of settings.json hooks.
+- Examples: `GSD_SETTINGS_HOOKS` in `bin/lib/settings-hooks.js`
+- Pattern: `{ event, file, marker, matcher, timeout, label }`; registration is skipped when the marker already exists.
 
 **Converter:**
-- Purpose: Rewrite Claude-format agent/command markdown for a target runtime.
-- Examples: `bin/lib/converters/codex.js` (`convertClaudeAgentToCodexAgent`, `convertClaudeCommandToCodexSkill`), `bin/lib/converters/shared.js`.
+- Purpose: Rewrite Claude-format markdown for a target runtime.
+- Examples: `bin/lib/converters/codex.js`, `bin/lib/converters/shared.js`
 
 **Model profiles:**
-- `get-shit-done/bin/lib/model-profiles.cjs` (lazy `MODEL_PROFILES`/`VALID_PROFILES` getters); doc mirror in `get-shit-done/references/model-profiles.md`.
+- `get-shit-done/bin/lib/model-profiles.cjs`; documented in `get-shit-done/references/model-profiles.md`. Model selection is user config (`model_profile`, `model_overrides`).
 
 **Templates:**
-- `get-shit-done/templates/*.md` (+ `codebase/`, `research-project/`) filled by `template.cjs`.
+- `get-shit-done/templates/` (including `codebase/`, `research-project/`); CLI filling in `get-shit-done/bin/lib/template.cjs`.
 
 ## Entry Points
 
 **Installer CLI:**
-- Location: `bin/install.js` (npm `bin`), `bin/setup-from-clone.js`
-- Triggers: `npx get-shit-done-cc`, `npm run setup`
+- Location: `bin/install.js`
+- Triggers: `npx get-shit-done-cc`
+- Responsibilities: Install or uninstall per runtime.
+
+**Clone setup:**
+- Location: `bin/setup-from-clone.js`
+- Triggers: `npm run setup`
 
 **GSD tools CLI:**
 - Location: `get-shit-done/bin/gsd-tools.cjs`
-- Triggers: workflows/agents via `node`; ends with `main()`.
+- Triggers: prompts via `node "$HOME/.claude/get-shit-done/bin/gsd-tools.cjs" ...`
 
-**Slash commands:** `commands/gsd/*.md`.
+**Slash commands:** `commands/gsd/*.md`
 
-**Hooks:** `hooks/dist/gsd-*.js`, registered into runtime settings by the installer.
+**Installed hooks:** `hooks/dist/gsd-*.js`, registered by `bin/lib/settings-hooks.js` (SessionStart, PreToolUse, PostToolUse) plus the statusline.
 
-**Project-local hooks:** `.claude/settings.json` registers `Stop` (`.claude/hooks/lesson-capture-gate.cjs`) and `SubagentStop` (`scripts/gsd-agent-health-check.sh`).
+**Repo-local hooks:** `.claude/settings.json` registers `Stop` (`.claude/hooks/lesson-capture-gate.cjs`) and `SubagentStop` (`scripts/gsd-agent-health-check.sh`).
 
 ## Error Handling
 
-**Strategy:** Fail fast with explicit messages; no silent fallbacks.
+**Strategy:** Fail loud with an explicit message.
 
 **Patterns:**
-- CLI: `error(message)` from `core.cjs` exits non-zero (`Unknown command`, `Invalid --cwd`, `Phase not found`).
-- Installer: `ctx.failures` accumulates failures; `verifyInstalled`/`verifyFileInstalled` check outputs.
-- Untrusted JSON parsed via `safeJsonParse` in `security.cjs`.
+- CLI: `error(message)` from `core.cjs` exits non-zero.
+- Installer: steps push to `ctx.failures`; `installPayload` exits 1 if any exist. Governance gaps are added to the same list.
+- Untrusted JSON: `safeJsonParse` in `get-shit-done/bin/lib/security.cjs`.
+- Path safety: `requireSafePath`, `validateShellArg` in `security.cjs`; workstream names are regex-checked in `gsd-tools.cjs`.
 
 ## Cross-Cutting Concerns
 
-**Logging:** `console.log` with ANSI colors from `bin/lib/colors.js` in installer; hook cost metrics JSONL via `hooks/gsd-cost-tracker.js`.
-**Validation:** `security.cjs` (input validation, secret/injection scanning); `scripts/secret-scan.sh`, `scripts/prompt-injection-scan.sh`, `scripts/base64-scan.sh`; `scripts/validate-doc-links.cjs`; `scripts/check-doc-drift.cjs`.
-**Authentication:** Not applicable; config-file protection via `hooks/gsd-config-protection.js`, prompt-injection detection via `hooks/gsd-prompt-guard.js`.
+**Logging:** `console.log` with colors from `bin/lib/colors.js`; `hooks/gsd-cost-tracker.js` records cost metrics.
+**Validation:** `security.cjs` loads `lib/injection-patterns.json` at require time; `scripts/build-hooks.js` inlines the same patterns into `hooks/dist/gsd-prompt-guard.js`. CI scans: `scripts/secret-scan.sh`, `scripts/prompt-injection-scan.sh`, `scripts/base64-scan.sh`, `scripts/validate-doc-links.cjs`, `scripts/check-doc-drift.cjs`.
+**Authentication:** Not applicable.
+
+## Known Gaps
+
+- `package.json` `files` omits `lib/`. `get-shit-done/bin/lib/security.cjs` requires `lib/injection-patterns.json` at load time, and `npm pack --dry-run` lists no such file. A registry install would lack it; clone installs have it.
+- `recordExecution()` in `get-shit-done/bin/lib/history.cjs` has no caller in `get-shit-done/`, `agents/`, `commands/`, `hooks/` or `scripts/`; the CLI exposes only `history list|stats|prune`.
 
 ---
 
-*Architecture analysis: 2026-10-26*
+*Architecture analysis: 2026-12-22*
