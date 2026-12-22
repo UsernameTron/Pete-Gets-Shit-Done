@@ -70,6 +70,16 @@ describe('governance secret-scan hook', { skip: IS_WINDOWS }, () => {
     assert.equal(run(command).status, 0);
   });
 
+  test('blocks a secret added in a renamed file', () => {
+    fs.writeFileSync(path.join(repo, 'a.txt'), 'line one\nline two\nline three\nline four\n');
+    execFileSync('git', ['add', '.'], { cwd: repo });
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init'], { cwd: repo });
+    execFileSync('git', ['mv', 'a.txt', 'b.txt'], { cwd: repo });
+    fs.appendFileSync(path.join(repo, 'b.txt'), 'password=hunter2\n');
+    execFileSync('git', ['add', '.'], { cwd: repo });
+    assert.equal(run(command).status, 2);
+  });
+
   test('allows a commit with no secrets staged', () => {
     fs.writeFileSync(path.join(repo, 'notes.md'), 'hello\n');
     execFileSync('git', ['add', '.'], { cwd: repo });
