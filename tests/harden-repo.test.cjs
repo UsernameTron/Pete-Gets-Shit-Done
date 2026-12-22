@@ -430,6 +430,13 @@ describe('mergePolicy', () => {
     });
   });
 
+  test('an empty push-restriction list (nobody may push) is kept, not dropped', () => {
+    const current = makeCompliantResponse();
+    current.restrictions = { users: [], teams: [], apps: [] };
+    const { payload } = mergePolicy(current, STANDARD_POLICY);
+    assert.deepStrictEqual(payload.restrictions, { users: [], teams: [], apps: [] });
+  });
+
   test('null current yields exactly the policy payload', () => {
     assert.deepStrictEqual(mergePolicy(null, STANDARD_POLICY).payload, {
       required_pull_request_reviews: {

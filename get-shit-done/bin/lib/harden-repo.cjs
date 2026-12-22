@@ -369,14 +369,14 @@ function mergePolicy(current, policy) {
   const curBypass = normalizeRestrictions(curReviews.bypass_pull_request_allowances);
   if (curBypass) reviews.bypass_pull_request_allowances = toActorPayload(curBypass);
 
-  const curRestrictions = normalizeRestrictions(cur.restrictions);
-
   const payload = {
     required_pull_request_reviews: reviews,
     required_status_checks: statusChecks,
     enforce_admins: on(cur.enforce_admins) || policy.enforce_admins,
-    restrictions: curRestrictions && typeof curRestrictions === 'object'
-      ? toActorPayload(curRestrictions)
+    // GET omits `restrictions` when pushes are unrestricted. An object with
+    // empty lists means "nobody may push" and is kept as it is.
+    restrictions: cur.restrictions && typeof cur.restrictions === 'object'
+      ? toActorPayload(cur.restrictions)
       : policy.restrictions,
     allow_force_pushes: allow('allow_force_pushes'),
     allow_deletions: allow('allow_deletions'),
