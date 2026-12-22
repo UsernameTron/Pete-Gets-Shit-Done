@@ -17,6 +17,8 @@ allowed-tools:
 
 Audit GitHub branch protection settings against GSD's standard policy. Optionally enforce the policy with `--fix`.
 
+The policy is a floor. `--fix` only tightens: settings already stricter than the policy (more required approvals, code owner reviews, admin enforcement, push restrictions) are kept, and settings the policy does not name (conversation resolution, last-push approval, dismissal restrictions, bypass allowances, branch lock, per-check app IDs) are carried over unchanged. Stricter settings audit as PASS.
+
 ## When to Use
 
 - Setting up a new repo — ensure branch protection is configured correctly from the start
@@ -41,23 +43,23 @@ List false positives in `.secretscanignore`.
 ## What It Checks
 
 - `required_pull_request_reviews` exists (blocks direct pushes)
-- `required_approving_review_count` is 0 (forces PR path, no human gate)
-- `dismiss_stale_reviews` is false
-- `require_code_owner_reviews` is false
+- `required_approving_review_count` is at least 0 (forces PR path, no human gate)
+- `dismiss_stale_reviews` is false or stricter
+- `require_code_owner_reviews` is false or stricter
 - `required_status_checks` exists with `strict: true`
 - Existing status check contexts are preserved (never invented)
-- `enforce_admins` is false
+- `enforce_admins` is false or stricter
 - `allow_force_pushes` is false
 - `allow_deletions` is false
-- `required_linear_history` is false
-- `restrictions` is null
+- `required_linear_history` is false or stricter
+- `restrictions` is null or stricter (existing push restrictions are kept)
 
 ## Instructions
 
 Route to: @~/.claude/get-shit-done/workflows/harden-repo.md
 
 Parse `$ARGUMENTS` for:
-- `--fix` flag: apply the standard policy (requires confirmation)
+- `--fix` flag: tighten protection up to the standard policy (requires confirmation)
 - `--dry-run` flag: show what --fix would do without applying
 - `--branch <name>`: target branch (default: main)
 - `--hooks` flag: install the secret-scan git pre-commit hook and stop
