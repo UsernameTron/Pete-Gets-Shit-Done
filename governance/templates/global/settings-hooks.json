@@ -47,7 +47,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "INPUT=$(cat); if echo \"$INPUT\" | grep -q 'git commit'; then SECRETS=$(git diff --cached --no-renames --no-ext-diff --no-textconv --text -U0 --no-color 2>/dev/null | LC_ALL=C tr -d '\\000' | LC_ALL=C awk '/^diff --git /{h=1;next} /^@@ /{h=0;next} !h && /^[+]/' | LC_ALL=C grep -aE 'sk-ant-|sk-proj-|ghp_|hf_|api_key|API_KEY|PRIVATE_KEY|SECRET_KEY|password' | head -5); if [ -n \"$SECRETS\" ]; then echo '{\"decision\":\"block\",\"reason\":\"BLOCKED: Possible secrets/API keys detected in staged files.\"}' >&2; exit 2; fi; fi",
+            "command": "INPUT=$(cat); if echo \"$INPUT\" | grep -q 'git commit' && git rev-parse --git-dir >/dev/null 2>&1; then T=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || T=\"${CLAUDE_PROJECT_DIR:-.}/.claude/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || { echo \"BLOCKED: gsd secret scan is not installed. Reinstall GSD, or remove this hook from settings.json.\" >&2; exit 2; }; node \"$T\" secret-scan --staged >&2 || exit 2; fi",
             "statusMessage": "Scanning for secrets..."
           }
         ]

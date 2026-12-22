@@ -219,16 +219,16 @@ describe('settings-hooks.json template wiring', () => {
     assert.ok(branchHook, 'should have a branch protection hook referencing main/master');
   });
 
-  it('secrets scan hook references key patterns', () => {
+  it('secrets scan hook calls the shared scanner', () => {
     const raw = fs.readFileSync(SETTINGS_HOOKS, 'utf8');
     template = JSON.parse(raw);
     const preToolUse = template.hooks.PreToolUse;
     const secretsHook = preToolUse.find(g =>
       g.hooks.some(h =>
-        h.command.includes('sk-ant-') || h.command.includes('API_KEY')
+        h.command.includes('secret-scan --staged')
       )
     );
-    assert.ok(secretsHook, 'should have a secrets scan hook referencing key patterns');
+    assert.ok(secretsHook, 'should have a secrets scan hook calling the shared scanner');
   });
 
   it('docs check hook references required files', () => {
