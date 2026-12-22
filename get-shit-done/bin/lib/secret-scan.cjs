@@ -128,11 +128,14 @@ function cmdSecretScan(cwd, options, raw) {
     if (raw) output({ clean: true, findings: [] }, raw, 'clean');
     return;
   }
-  const lines = findings.map(f => `  ${f.file}:${f.line}  ${f.label}`);
-  process.stderr.write(
-    `BLOCKED: possible secrets in staged changes\n${lines.join('\n')}\n` +
-    'Remove the secret, or list the file in .secretscanignore if it is a known false positive.\n');
+  process.stderr.write(findingsReport(findings) + '\n');
   process.exit(1);
+}
+
+function findingsReport(findings) {
+  const lines = findings.map(f => `  ${f.file}:${f.line}  ${f.label}`);
+  return `BLOCKED: possible secrets in staged changes\n${lines.join('\n')}\n` +
+    'Remove the secret, or list the file in .secretscanignore if it is a known false positive.';
 }
 
 /**
@@ -164,4 +167,4 @@ function installHook(cwd) {
   return { installed: true, hookFile };
 }
 
-module.exports = { SECRET_PATTERNS, addedLines, scanStaged, cmdSecretScan, installHook, HOOK_MARKER };
+module.exports = { SECRET_PATTERNS, addedLines, scanStaged, findingsReport, cmdSecretScan, installHook, HOOK_MARKER };

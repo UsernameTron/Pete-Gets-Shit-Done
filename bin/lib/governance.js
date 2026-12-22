@@ -35,20 +35,39 @@ const HOOK_RECORD = 'gsd-governance-hooks.json';
 // holds the old command exactly (never edited by the user) is upgraded in
 // place; an edited one is left alone, like any other edited hook.
 //
-// The secret scan now calls the shared scanner (gsd-tools secret-scan --staged),
-// so the PreToolUse hook, the git pre-commit hook and CI use one pattern list
-// and one ignore file (.secretscanignore). Keep SECRET_SCAN_COMMAND identical
-// to the command in templates/global/settings-hooks.json; a test compares them.
-const SECRET_SCAN_COMMAND = "INPUT=$(cat); if echo \"$INPUT\" | grep -q 'git commit' && git rev-parse --git-dir >/dev/null 2>&1; then T=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || T=\"${CLAUDE_PROJECT_DIR:-.}/.claude/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || { echo \"BLOCKED: gsd secret scan is not installed. Reinstall GSD, or remove this hook from settings.json.\" >&2; exit 2; }; node \"$T\" secret-scan --staged >&2 || exit 2; fi";
+// The git guards call the shared parser (gsd-tools git-guard <check>), which
+// reads the git subcommand instead of grepping the command text, so
+// `git -C dir commit` is guarded and a path that merely contains `context/`
+// is not blocked. The grep only decides whether node is worth starting: it
+// passes any text with the word `git` followed later by the subcommand word.
+// Keep GUARD_COMMANDS identical to the PreToolUse commands in
+// templates/global/settings-hooks.json; a test compares them.
+const guardCommand = (sub, check) => `INPUT=$(cat); if printf '%s' "$INPUT" | grep -qE '(^|[^[:alnum:]_])git([^[:alnum:]_].*)?[^[:alnum:]_]${sub}([^[:alnum:]_]|$)'; then T="\${CLAUDE_CONFIG_DIR:-$HOME/.claude}/get-shit-done/bin/gsd-tools.cjs"; [ -f "$T" ] || T="\${CLAUDE_PROJECT_DIR:-.}/.claude/get-shit-done/bin/gsd-tools.cjs"; [ -f "$T" ] || { echo "BLOCKED: gsd git guard is not installed. Reinstall GSD, or remove this hook from settings.json." >&2; exit 2; }; printf '%s' "$INPUT" | node "$T" git-guard ${check}; fi`;
+const GUARD_COMMANDS = {
+  branch: guardCommand('commit', 'branch'),
+  'private-files': guardCommand('add', 'private-files'),
+  docs: guardCommand('commit', 'docs'),
+  secrets: guardCommand('commit', 'secrets'),
+  'nested-repos': guardCommand('add', 'nested-repos'),
+  'push-clean': guardCommand('push', 'push-clean'),
+};
 const SECRET_WORDS = ['sk-ant-', 'sk-proj-', 'ghp_', 'hf_', 'api_key', 'API_KEY', 'PRIVATE_KEY', 'SECRET_KEY', 'password'];
 const oldSecretScan = (diffArgs) => `INPUT=$(cat); if echo "$INPUT" | grep -q 'git commit'; then SECRETS=$(git diff --cached ${diffArgs} | head -5); if [ -n "$SECRETS" ]; then echo '{"decision":"block","reason":"BLOCKED: Possible secrets/API keys detected in staged files."}' >&2; exit 2; fi; fi`;
 const RETIRED_HOOK_COMMANDS = {
   // First form: git diff -S searched for the whole alternation as one literal
   // string, so it never matched.
-  [oldSecretScan(`--diff-filter=ACM -S '${SECRET_WORDS.join('\\|')}' 2>/dev/null`)]: SECRET_SCAN_COMMAND,
+  [oldSecretScan(`--diff-filter=ACM -S '${SECRET_WORDS.join('\\|')}' 2>/dev/null`)]: GUARD_COMMANDS.secrets,
   // Second form: grep of added lines for a broad word list with no ignore
   // mechanism, so ordinary docs and tests naming "password" were blocked.
-  [oldSecretScan(`--no-renames --no-ext-diff --no-textconv --text -U0 --no-color 2>/dev/null | LC_ALL=C tr -d '\\000' | LC_ALL=C awk '/^diff --git /{h=1;next} /^@@ /{h=0;next} !h && /^[+]/' | LC_ALL=C grep -aE '${SECRET_WORDS.join('|')}'`)]: SECRET_SCAN_COMMAND,
+  [oldSecretScan(`--no-renames --no-ext-diff --no-textconv --text -U0 --no-color 2>/dev/null | LC_ALL=C tr -d '\\000' | LC_ALL=C awk '/^diff --git /{h=1;next} /^@@ /{h=0;next} !h && /^[+]/' | LC_ALL=C grep -aE '${SECRET_WORDS.join('|')}'`)]: GUARD_COMMANDS.secrets,
+  // The six guards that matched the command text by substring: `git -C dir
+  // commit` slipped past, and any path containing `context/` was blocked.
+  ["INPUT=$(cat); if echo \"$INPUT\" | grep -qE 'git commit' && (git branch --show-current 2>/dev/null | grep -qE '^(main|master)$'); then echo '{\"decision\":\"block\",\"reason\":\"Do not commit directly to main/master. Create a feature branch first: git checkout -b feat/your-feature\"}' >&2; exit 2; fi"]: GUARD_COMMANDS['branch'],
+  ["INPUT=$(cat); if echo \"$INPUT\" | grep -qE 'git add.*(state/|context/|\\.DS_Store|__pycache__|outputs/|\\.env[^.]|node_modules)'; then echo '{\"decision\":\"block\",\"reason\":\"Blocked: attempting to stage private/generated files. These should be in .gitignore: state/, context/, .DS_Store, __pycache__/, .env, node_modules/, outputs/\"}' >&2; exit 2; fi"]: GUARD_COMMANDS['private-files'],
+  ["INPUT=$(cat); if echo \"$INPUT\" | grep -q 'git commit'; then MISSING=''; [ ! -f CLAUDE.md ] && MISSING=\"$MISSING CLAUDE.md\"; [ ! -f README.md ] && MISSING=\"$MISSING README.md\"; [ ! -f docs/DEVOPS-HANDOFF.md ] && MISSING=\"$MISSING docs/DEVOPS-HANDOFF.md\"; if [ -n \"$MISSING\" ]; then echo \"{\\\"decision\\\": \\\"block\\\", \\\"reason\\\": \\\"Missing required docs:$MISSING. Create them before committing.\\\"}\" >&2; exit 2; fi; fi"]: GUARD_COMMANDS['docs'],
+  ["INPUT=$(cat); if echo \"$INPUT\" | grep -q 'git commit' && git rev-parse --git-dir >/dev/null 2>&1; then T=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || T=\"${CLAUDE_PROJECT_DIR:-.}/.claude/get-shit-done/bin/gsd-tools.cjs\"; [ -f \"$T\" ] || { echo \"BLOCKED: gsd secret scan is not installed. Reinstall GSD, or remove this hook from settings.json.\" >&2; exit 2; }; node \"$T\" secret-scan --staged >&2 || exit 2; fi"]: GUARD_COMMANDS['secrets'],
+  ["INPUT=$(cat); if echo \"$INPUT\" | grep -q 'git add'; then NESTED=$(find . -mindepth 2 -maxdepth 3 -name '.git' -type d 2>/dev/null | head -3); if [ -n \"$NESTED\" ]; then echo '{\"decision\":\"block\",\"reason\":\"WARNING: Nested .git directories found. Remove with rm -rf path/.git\"}' >&2; exit 2; fi; fi"]: GUARD_COMMANDS['nested-repos'],
+  ["INPUT=$(cat); if echo \"$INPUT\" | grep -q 'git push'; then DIRTY=$(git status --porcelain 2>/dev/null | wc -l | tr -d ' '); if [ \"$DIRTY\" -gt 0 ]; then echo \"{\\\"decision\\\": \\\"block\\\", \\\"reason\\\": \\\"$DIRTY uncommitted files. Commit before pushing.\\\"}\" >&2; exit 2; fi; fi"]: GUARD_COMMANDS['push-clean'],
 };
 
 // Upgrade retired stock commands in settings to their fixed form.
@@ -70,7 +89,7 @@ function upgradeRetiredHooks(settings) {
 // Every command a governance template has shipped: the current template plus
 // the retired stock commands.
 function stockHookCommands() {
-  const stock = new Set([SECRET_SCAN_COMMAND, ...Object.keys(RETIRED_HOOK_COMMANDS)]);
+  const stock = new Set([...Object.values(GUARD_COMMANDS), ...Object.keys(RETIRED_HOOK_COMMANDS)]);
   const templatePath = path.join(__dirname, '..', '..', 'governance', 'templates', 'global', 'settings-hooks.json');
   try {
     for (const entries of Object.values(JSON.parse(fs.readFileSync(templatePath, 'utf8')).hooks || {})) {
@@ -80,6 +99,17 @@ function stockHookCommands() {
     console.log(`  ${yellow}⚠${reset}  Governance hook template not readable; only known retired hooks are removed from settings.json`);
   }
   return stock;
+}
+
+// Record keys the entry had under its retired commands. A hook recorded as
+// installed in an old form, then edited or deleted by the user, is not
+// re-added in its new form.
+function retiredKeys(event, entry) {
+  const hooks = entry.hooks || [];
+  if (hooks.length !== 1) return [];
+  return Object.keys(RETIRED_HOOK_COMMANDS)
+    .filter(old => RETIRED_HOOK_COMMANDS[old] === hooks[0].command)
+    .map(old => hookKey(event, { hooks: [{ command: old }] }));
 }
 
 function hookKey(event, entry) {
@@ -133,7 +163,7 @@ function mergeGovernanceJson(settingsPath, governanceJsonPath, label) {
         if (isDuplicate) {
           const hookName = commands[0] ? path.basename(commands[0].replace(/"/g, '')) : 'unknown';
           console.log(`  ${yellow}⚠${reset}  Hook already registered for ${event}: ${hookName} — skipping (write-once)`);
-        } else if (installed.has(key) || isUnrecordedInstall) {
+        } else if (installed.has(key) || isUnrecordedInstall || retiredKeys(event, entry).some(k => installed.has(k))) {
           const summary = (entry.hooks || []).map(h => h.command || h.prompt || '').join(' ').replace(/\s+/g, ' ').slice(0, 70);
           console.log(`  ${yellow}⚠${reset}  ${event} governance hook not active: edited or removed in settings.json, so it was not re-added.`);
           console.log(`     ${dim}${summary}...${reset}`);
@@ -521,6 +551,7 @@ function uninstallGovernance(targetDir) {
 }
 
 module.exports = {
+  GUARD_COMMANDS,
   validateGsdPrefixAgents,
   mergeGovernanceJson,
   installGovernance,
