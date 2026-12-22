@@ -74,7 +74,7 @@ The full inventory:
 | Plugin subagents | 7 |
 | Session commands | 9 (`/prime`, `/wrap`, `/agents`, `/agent-setup`, etc.) |
 | Test suites | 623 |
-| Test assertions | 3,177 |
+| Test assertions | 3,187 |
 | Reference docs | 8 (CLI, skills, hooks, MCP, settings, subagents, threat model, necessity gate) |
 
 ## Getting Started

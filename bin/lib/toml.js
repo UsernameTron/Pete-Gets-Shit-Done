@@ -180,7 +180,7 @@ function parseTomlKeyPath(keyText) {
       break;
     }
 
-    if (keyText[i] !== '.') {
+    if (keyText[i] !== '.' || i === keyText.length - 1) {
       return null;
     }
 
@@ -249,8 +249,7 @@ function getTomlTableSections(content) {
   const headerLines = getTomlLineRecords(content).filter((record) => record.tableHeader);
 
   return headerLines.map((record, index) => ({
-    path: record.tableHeader.path,
-    array: record.tableHeader.array,
+    ...record.tableHeader,
     start: record.start,
     headerEnd: record.end + record.eol.length,
     end: index + 1 < headerLines.length ? headerLines[index + 1].start : content.length,

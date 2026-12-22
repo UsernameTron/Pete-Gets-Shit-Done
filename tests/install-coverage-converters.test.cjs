@@ -672,17 +672,20 @@ describe('mergeCodexConfig — TOML parsing pipeline', () => {
 name = "test"
 
 ${mod.GSD_CODEX_MARKER}
-[agents.old-gsd]
+[agents.gsd-old]
 model = "o3-mini"
+[agents.user]
+model = "user"
 `;
     fs.writeFileSync(configPath, existingContent);
 
-    const newBlock = `${mod.GSD_CODEX_MARKER}\n[agents.new-gsd]\nmodel = "o4-mini"\n`;
+    const newBlock = `${mod.GSD_CODEX_MARKER}\n[agents.gsd-new]\nmodel = "o4-mini"\n`;
     mod.mergeCodexConfig(configPath, newBlock);
 
     const result = fs.readFileSync(configPath, 'utf8');
-    assert.ok(result.includes('new-gsd'), 'should contain new GSD block');
-    assert.ok(!result.includes('old-gsd'), 'should remove old GSD block');
+    assert.ok(result.includes('gsd-new'), 'should contain new GSD block');
+    assert.ok(!result.includes('gsd-old'), 'should remove old GSD block');
+    assert.ok(result.includes('[agents.user]'), 'should preserve user agents below the marker');
     assert.ok(result.includes('[tool]'), 'should preserve non-GSD content');
   });
 
@@ -787,10 +790,10 @@ describe('stripGsdFromCodexConfig — TOML cleanup', () => {
     assert.ok(result.includes('[user-config]'));
   });
 
-  test('handles content with only comments and whitespace after marker', () => {
+  test('retains user comments after a managed marker', () => {
     const content = `${mod.GSD_CODEX_MARKER}\n# Just a comment\n\n`;
     const result = mod.stripGsdFromCodexConfig(content);
-    assert.ok(result === null || result.trim() === '');
+    assert.strictEqual(result, '# Just a comment\n');
   });
 });
 
