@@ -372,13 +372,14 @@ describe('install-steps command/skill installers', () => {
   });
 });
 
+class Exit extends Error {}
+function trapExit() {
+  const codes = [];
+  process.exit = (code) => { codes.push(code); throw new Exit(String(code)); };
+  return codes;
+}
+
 describe('install-steps installPayload', () => {
-  class Exit extends Error {}
-  function trapExit() {
-    const codes = [];
-    process.exit = (code) => { codes.push(code); throw new Exit(String(code)); };
-    return codes;
-  }
 
   test('codex profile: agents rewritten, metadata + manifest written, no hooks', () => {
     const ctx = makeCtx(tmp());
@@ -529,12 +530,16 @@ describe('install-steps governance layer + scaffold', () => {
     assert.ok(!fs.existsSync(path.join(ctx.targetDir, 'CLAUDE.md')));
   });
 
-  test('governance on with missing package governance/ pushes a failure entry (fail loud)', () => {
+  test('governance on with missing package governance/ fails the install with exit(1) (fail loud)', () => {
     const ctx = makeCtx(tmp(), { runtime: 'claude' });
     cliOptions.hasPlugins = true;
-    capture();
-    steps.installPayload(ctx, { keepClaudePaths: true, installsHooks: false });
+    const codes = trapExit();
+    const cap = capture();
+    assert.throws(() => steps.installPayload(ctx, { keepClaudePaths: true, installsHooks: false }), Exit);
     assert.deepStrictEqual(ctx.failures, ['governance: governance/ (package source missing)']);
+    assert.deepStrictEqual(codes, [1]);
+    assert.ok(cap.err.some(l => l.includes('Installation incomplete') && l.includes('governance: governance/')));
+    assert.ok(!cap.out.some(l => l.includes('Wrote file manifest')));
   });
 
   test('--scaffold creates project structure in cwd (stubbed to a sandbox)', () => {

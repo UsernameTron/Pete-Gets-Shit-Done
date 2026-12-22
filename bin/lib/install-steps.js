@@ -369,7 +369,7 @@ function warnLeakedClaudePaths(ctx) {
 
 /**
  * Everything after the runtime's commands/skills: core skill, agents, metadata,
- * hooks, manifest, governance, scaffold, leak check. Exits on any copy failure.
+ * hooks, governance, manifest, scaffold, leak check. Exits on any copy failure.
  * @param {object} profile - { convertAgent, keepClaudePaths, agentFileName, installsHooks }
  */
 function installPayload(ctx, profile) {
@@ -379,6 +379,9 @@ function installPayload(ctx, profile) {
   if (profile.installsHooks) {
     installHooks(ctx);
   }
+
+  // Before the failures check below: a partial governance install must exit 1
+  installGovernanceLayer(ctx);
 
   // Clear stale update cache so next session re-evaluates hook versions
   // targetDir is e.g. ~/.claude/get-shit-done/, parent is the config dir
@@ -396,8 +399,6 @@ function installPayload(ctx, profile) {
 
   // Report any backed-up local patches
   reportLocalPatches(ctx.targetDir, ctx.runtime);
-
-  installGovernanceLayer(ctx);
 
   // Scaffold project structure if requested
   if (cliOptions.hasScaffold) {
