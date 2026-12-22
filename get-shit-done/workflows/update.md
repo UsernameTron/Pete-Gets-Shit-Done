@@ -1,5 +1,5 @@
 <purpose>
-Check for GSD updates via npm, display changelog for versions between installed and latest, obtain user confirmation, and execute clean installation with cache clearing.
+Check the recorded GSD clone for updates, display changelog between installed and clone versions, confirm, then git pull --ff-only and reinstall from the clone. The clone is the only update source.
 </purpose>
 
 <required_reading>
@@ -115,16 +115,31 @@ else
   TARGET_RUNTIME="claude"
 fi
 
+# Clone this install came from (written by the installer)
+CONFIG_DIR=""
+if [ "$INSTALL_SCOPE" = "LOCAL" ]; then CONFIG_DIR="$LOCAL_DIR"; fi
+if [ "$INSTALL_SCOPE" = "GLOBAL" ]; then CONFIG_DIR="$GLOBAL_DIR"; fi
+SOURCE_DIR=""
+if [ -n "$GSD_UPDATE_SOURCE" ]; then
+  SOURCE_DIR="$(dirname "$GSD_UPDATE_SOURCE")"
+elif [ -n "$CONFIG_DIR" ]; then
+  SOURCE_DIR="$(cat "$CONFIG_DIR/get-shit-done/SOURCE" 2>/dev/null)"
+fi
+
 echo "$INSTALLED_VERSION"
 echo "$INSTALL_SCOPE"
 echo "$TARGET_RUNTIME"
+echo "$SOURCE_DIR"
 ```
 
 Parse output:
 - Line 1 = installed version (`0.0.0` means unknown version)
 - Line 2 = install scope (`LOCAL`, `GLOBAL`, or `UNKNOWN`)
 - Line 3 = target runtime (`claude`, `opencode`, `gemini`, or `codex`)
+- Line 4 = source clone path (empty if not recorded)
 - If scope is `UNKNOWN`, proceed to install step using `--claude --global` fallback.
+
+Shell variables do not carry across bash blocks: set `SOURCE_DIR` and `TARGET_RUNTIME` from this output at the top of each later block.
 
 If multiple runtime installs are detected and the invoking runtime cannot be determined from execution_context, ask the user which runtime to update before running install.
 
@@ -142,46 +157,51 @@ Running fresh install...
 Proceed to install step (treat as version 0.0.0 for comparison).
 </step>
 
-<step name="check_latest_version">
-Check npm for latest version:
+<step name="check_clone_version">
+Read the version available in the source clone:
 
 ```bash
-npm view get-shit-done-cc version 2>/dev/null
+if [ -z "$SOURCE_DIR" ] || ! git -C "$SOURCE_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  echo "SOURCE_UNKNOWN"
+else
+  git -C "$SOURCE_DIR" fetch --quiet || echo "WARNING: fetch failed (offline?), using local clone state" >&2
+  { git -C "$SOURCE_DIR" show '@{u}:package.json' 2>/dev/null || cat "$SOURCE_DIR/package.json"; } \
+    | node -e 'console.log(JSON.parse(require("fs").readFileSync(0,"utf8")).version)'
+fi
 ```
 
-**If npm check fails:**
+**If the output is `SOURCE_UNKNOWN`:**
 ```
-Couldn't check for updates (offline or npm unavailable).
-
-To update manually: `npx get-shit-done-cc --global`
+Source clone unknown (install predates clone tracking, or was not run from a git clone).
+Reinstall once from your clone: `node <clone>/bin/install.js --claude --global`
 ```
 
 Exit.
 </step>
 
 <step name="compare_versions">
-Compare installed vs latest:
+Compare installed vs clone:
 
-**If installed == latest:**
+**If installed == clone:**
 ```
 ## GSD Update
 
 **Installed:** X.Y.Z
-**Latest:** X.Y.Z
+**Clone:** X.Y.Z
 
-You're already on the latest version.
+You're already on the clone's version.
 ```
 
 Exit.
 
-**If installed > latest:**
+**If installed > clone:**
 ```
 ## GSD Update
 
 **Installed:** X.Y.Z
-**Latest:** A.B.C
+**Clone:** A.B.C
 
-You're ahead of the latest release (development version?).
+You're ahead of the clone (development version?).
 ```
 
 Exit.
@@ -190,15 +210,18 @@ Exit.
 <step name="show_changes_and_confirm">
 **If update available**, fetch and show what's new BEFORE updating:
 
-1. Fetch changelog from GitHub raw URL
-2. Extract entries between installed and latest versions
+1. Read the changelog from the clone:
+   ```bash
+   git -C "$SOURCE_DIR" show '@{u}:CHANGELOG.md' 2>/dev/null || cat "$SOURCE_DIR/CHANGELOG.md"
+   ```
+2. Extract entries between installed and clone versions
 3. Display preview and ask for confirmation:
 
 ```
 ## GSD Update Available
 
 **Installed:** 1.5.10
-**Latest:** 1.5.15
+**Clone:** 1.5.15
 
 ### What's New
 ────────────────────────────────────────────────────────────
@@ -250,19 +273,30 @@ Build runtime flag from step 1:
 RUNTIME_FLAG="--$TARGET_RUNTIME"
 ```
 
+First bring the clone up to date (fast-forward only):
+```bash
+if git -C "$SOURCE_DIR" rev-parse '@{u}' >/dev/null 2>&1; then
+  git -C "$SOURCE_DIR" pull --ff-only
+fi
+```
+
+If the pull fails, show the git error and exit without installing. Never merge or reset the clone.
+
+Then reinstall from the clone.
+
 **If LOCAL install:**
 ```bash
-npx -y get-shit-done-cc@latest "$RUNTIME_FLAG" --local
+node "$SOURCE_DIR/bin/install.js" "$RUNTIME_FLAG" --local
 ```
 
 **If GLOBAL install:**
 ```bash
-npx -y get-shit-done-cc@latest "$RUNTIME_FLAG" --global
+node "$SOURCE_DIR/bin/install.js" "$RUNTIME_FLAG" --global
 ```
 
 **If UNKNOWN install:**
 ```bash
-npx -y get-shit-done-cc@latest --claude --global
+node "$SOURCE_DIR/bin/install.js" --claude --global
 ```
 
 Capture output. If install fails, show error and exit.
@@ -290,7 +324,7 @@ Format completion message (changelog was already shown in confirmation step):
 
 ⚠️  Restart your runtime to pick up the new commands.
 
-[View full changelog](https://github.com/gsd-build/get-shit-done/blob/main/CHANGELOG.md)
+Full changelog: $SOURCE_DIR/CHANGELOG.md
 ```
 </step>
 
@@ -313,9 +347,10 @@ Run /gsd:reapply-patches to merge your modifications into the new version.
 
 <success_criteria>
 - [ ] Installed version read correctly
-- [ ] Latest version checked via npm
+- [ ] Clone version read from the recorded SOURCE
+- [ ] No package registry commands invoked
 - [ ] Update skipped if already current
-- [ ] Changelog fetched and displayed BEFORE update
+- [ ] Changelog read from the clone and displayed BEFORE update
 - [ ] Clean install warning shown
 - [ ] User confirmation obtained
 - [ ] Update executed successfully
