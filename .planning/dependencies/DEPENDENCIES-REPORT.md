@@ -1,94 +1,64 @@
 === GSD DEPENDENCY AUDIT REPORT ===
-Generated: 2026-12-22T16:38:54Z
+Generated: 2026-12-22T20:03:38Z
 Scope: npm (package.json, package-lock.json lockfileVersion 3)
-Project root: /Users/cpconnor/Pete-Gets-Shit-Done/.claude/worktrees/agent-a84f978a97b98c5b3
+Project root: /Users/cpconnor/Pete-Gets-Shit-Done/.claude/worktrees/agent-a1ebcf1868d9767c9
 
 --- SUMMARY ---
 Overall verdict: FLAG
-Security: FLAG - 0 critical, 0 high, 5 moderate, 0 low
-Staleness: FLAG - 2 packages flagged
-Licenses:  PASS - 0 packages flagged
+Security: PASS - 0 critical, 0 high, 0 moderate, 0 low
+Staleness: PASS - 0 packages flagged
+Licenses:  FLAG - 6 packages flagged (BlueOak-1.0.0, not on default allowlist)
 
 --- SECURITY FINDINGS ---
-MODERATE glob@13.0.6 → 13.0.7 (advisory 1 of 2 on glob; advisory 2 has no fix in 13.x)
-  CVE: not provided by audit (GHSA-3g3m-2fjr-6pw4, CWE-400)
-  Advisory: https://github.com/advisories/GHSA-3g3m-2fjr-6pw4
-  Path: via c8@11.0.0 → test-exclude@8.0.0 → glob@13.0.6 (dev)
-  Fix: npm update glob (lockfile-only, within test-exclude's ^13.0.6 range)
-
-MODERATE glob@13.0.6 → 14.0.6 or later (GHSA-qxr8-q827-836c; 13.0.7 is still inside its range)
-  CVE: not provided by audit (CWE-400, CWE-405, CWE-770)
-  Advisory: https://github.com/advisories/GHSA-qxr8-q827-836c
-  Path: via c8@11.0.0 → test-exclude@8.0.0 → glob@13.0.6 (dev)
-  Fix: no fix within glob 13.x. Requires a package.json overrides entry for glob >=14.0.6, or a test-exclude release that leaves glob ^13.
-
-MODERATE minimatch@10.2.3 → 11.0.8 or later (GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4)
-  CVE: not provided by audit (CWE-405 and CWE-116)
-  Advisory: https://github.com/advisories/GHSA-g3hv-75wg-m249
-  Advisory: https://github.com/advisories/GHSA-c859-jr93-m5j4
-  Path: via c8@11.0.0 → test-exclude@8.0.0 → minimatch@10.2.3 (dev)
-  Fix: no fix within minimatch 10.x (10.2.6 is still in range). Requires a package.json overrides entry for minimatch >=11.0.8, or a test-exclude release that leaves minimatch ^10.
-
-MODERATE semver@7.7.4 → 7.8.6 (GHSA-rfgr-cjwv-66j6)
-  CVE: not provided by audit (CWE-400, CWE-770)
-  Advisory: https://github.com/advisories/GHSA-rfgr-cjwv-66j6
-  Path: via c8@11.0.0 → istanbul-lib-report@3.0.1 → make-dir@4.0.0 → semver@7.7.4 (dev)
-  Fix: npm update semver (lockfile-only, within the existing ^7 range)
-
---- STALENESS FINDINGS ---
-glob@13.0.6 → 13.0.7 (patch) - patch fixes GHSA-3g3m-2fjr-6pw4; the second glob advisory still applies at 13.0.7
-  Last release: 2026-11-06 (13.0.7)
-  Prod/Dev: dev
-
-semver@7.7.4 → 7.8.6 (patch) - patch fixes GHSA-rfgr-cjwv-66j6
-  Last release: 2026-11-02 (7.8.6)
-  Prod/Dev: dev
-
---- LICENSE FINDINGS ---
 (none)
 
+--- STALENESS FINDINGS ---
+(none)
+
+--- LICENSE FINDINGS ---
+glob@14.0.9 - License: BlueOak-1.0.0 - FLAG: license not on default permissive list; dev-only, not in published files list
+minimatch@11.0.21 - License: BlueOak-1.0.0 - FLAG: license not on default permissive list; dev-only, not in published files list
+lru-cache@11.6.6 - License: BlueOak-1.0.0 - FLAG: license not on default permissive list; dev-only, transitive
+path-scurry@3.0.3 - License: BlueOak-1.0.0 - FLAG: license not on default permissive list; dev-only, transitive
+minipass@7.1.3 - License: BlueOak-1.0.0 - FLAG: license not on default permissive list; dev-only, transitive
+@isaacs/nonrecursive-glob-match@1.1.9 - License: BlueOak-1.0.0 - FLAG: license not on default permissive list; dev-only, transitive
+
 --- TOOL STATUS ---
-(all tools present: npm 10.9.4 audit and registry queries succeeded, no retries needed)
+npm: 10.9.4 present. npm audit --json and npm outdated --json succeeded on first attempt, no retries needed.
 
 --- RECOMMENDATIONS ---
-1. Lockfile-only in-range fixes: run `npm update semver` and `npm update glob`, then `npm audit`. This clears GHSA-rfgr-cjwv-66j6 and GHSA-3g3m-2fjr-6pw4. Lockfile changes need explicit approval under the global CLAUDE.md rules.
-2. Clear the remaining minimatch and glob advisories (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4, GHSA-qxr8-q827-836c): add `overrides` to package.json pinning minimatch >=11.0.8 and glob >=14.0.6, then run `npm test` and `npm run test:coverage`, since test-exclude calls both packages directly. Alternative: wait for a test-exclude release that moves off minimatch 10 and glob 13.
-3. Do not bump c8 to clear these. c8@12.0.0 (released 2026-07-14) still depends on test-exclude ^8.0.0, so it does not remove the vulnerable transitive packages.
-4. Do not run `npm audit fix --force`. The tool's suggested fix for minimatch and c8 is c8@9.1.0, a semver-major downgrade.
-5. No production exposure: the manifest has no runtime dependencies and the package `files` list excludes node_modules. All five findings are dev-only.
+1. Clear the license flags: create LICENSE-POLICY.md at project root with BlueOak-1.0.0 on the allowlist (dev-only scope), then re-run this audit. The six packages are all permissive, with no copyleft terms.
+2. No security action required. npm audit reports 0 vulnerabilities across all severities against the current lockfile. Re-run after the next dependency change.
+3. No staleness action required. Both direct dev dependencies (c8, esbuild) are at the latest registry version.
 
 === END REPORT ===
 
 ## DETAILED FINDINGS
 
 Project structure
-- Manifest type: npm. package.json declares only devDependencies: c8@^11.0.0 and esbuild@^0.28.1. Production: 0 (dev-only project).
-- package-lock.json is lockfileVersion 3 with 82 locked packages plus the root.
-- package.json and package-lock.json are byte-identical (sha256 match) to /Users/cpconnor/Pete-Gets-Shit-Done/package.json and /Users/cpconnor/Pete-Gets-Shit-Done/package-lock.json.
-- No other supported manifests at root or one directory level down.
+- Manifest type: npm. package.json declares only devDependencies: c8@^12.0.0 and esbuild@^0.28.1, plus the overrides block (glob ^14.0.6, minimatch ^11.0.8). No dependencies, peerDependencies, or optionalDependencies key. Production: 0 (dev-only project).
+- package-lock.json is lockfileVersion 3. 82 unique name@version packages locked, excluding the root.
+- No other supported manifests at the root or one level down. No node_modules directory present; audit ran against the lockfile.
+- This report replaces the prior one in this directory. The prior report described c8@11.0.0 and glob@13.0.6, which predates the PR #109 overrides and the c8 bump to 12.0.0.
 
 Security
-- npm audit --package-lock-only --json returned exit 1 (vulnerabilities found) and parsed cleanly. Metadata: 0 info, 0 low, 5 moderate, 0 high, 0 critical.
-- Five advisories total: two on glob, two on minimatch, one on semver. c8 and test-exclude appear in the count because they carry the affected packages.
-- No node_modules is present. Results reflect lockfile resolution only.
-- npm audit fix --dry-run reports 0 changes. The fix must be applied with explicit overrides or the in-range updates above.
-- The audit output does not provide CVE IDs. Advisory IDs are GHSA and CWE values only.
+- npm audit --json: exit 0. Metadata reports 0 info, 0 low, 0 moderate, 0 high, 0 critical, 0 total.
+- Because the overrides in PR #109 resolve glob to 14.0.9 and minimatch to 11.0.21, the advisories listed in the prior report no longer appear in the live audit.
 
 Version currency
-- c8: installed 11.0.0 (released 2026-02-22). Latest 12.0.0 (released 2026-07-14) is one major ahead. Dev dependency: noted, not flagged.
-- esbuild: installed 0.28.1 (released 2026-06-11). Latest 0.28.2 (released 2026-08-08) is a patch with no associated advisory. Silent per policy.
-- npm outdated returned an empty result against the lockfile-only tree, so currency was checked with npm view against the registry.
-- No direct or transitive package was flagged for 2+ years without release.
+- c8: locked 12.0.0 (ISC). Registry latest 12.0.0. Current.
+- esbuild: locked 0.28.2 (MIT). Registry latest 0.28.2. Current.
+- npm outdated --json returned an empty object. It checks direct dependencies only.
+- glob (override ^14.0.6): locked 14.0.9. Registry latest is 15.0.9, one major ahead. Transitive and dev-only, so not flagged. The override pins the major; whether that pin is intentional is a decision for the maintainers.
+- minimatch (override ^11.0.8): locked 11.0.21, equal to the registry latest.
+- Registry publish dates: 28 locked name@version entries were published before 2024-12-22. All are transitive dev-only dependencies (for example which@2.0.2, isexe@2.0.0, yargs-parser@21.1.1). Not flagged. Package-level last-release dates were not checked for transitive entries.
 
 Licenses
-- Lockfile license fields: MIT 62, ISC 12, BlueOak-1.0.0 5, BSD-3-Clause 3. All 82 locked packages carry a license field. Root project is MIT.
-- BlueOak-1.0.0 covers glob, lru-cache, minimatch, minipass, and path-scurry. It is permissive with no copyleft terms. It is not in the default enumerated allowlist, but it is a standard SPDX identifier, so it is classified PASS. Add it to an explicit allowlist if you want it recorded.
-- No LICENSE-POLICY.md or dependencies-policy.yml exists. Default rules apply.
-
-Verdict handling
-- The staleness rules say a patch that fixes a CVE is BLOCK, while the verdict table reserves BLOCK for critical or high CVEs. The five findings are moderate, so the verdict table governs and the dimension is FLAG.
+- Lockfile and registry license fields, 82 packages: MIT 60, ISC 13, BlueOak-1.0.0 6, BSD-3-Clause 3. Every package has a license value. No GPL, AGPL, LGPL, MPL, EPL, SSPL, BSL, or proprietary license appears in the tree.
+- BlueOak-1.0.0 is a permissive license with no copyleft terms. It is not on the default allowlist in the audit rules, so it is flagged under the custom-license rule. Adding it to LICENSE-POLICY.md clears the flags.
+- No LICENSE-POLICY.md or dependencies-policy.yml exists at the project root. Default rules apply.
 
 Audit confidence
-- Security: high. Structured JSON from a live advisory lookup.
-- Staleness: high for the flagged items, checked against registry release dates.
-- Licenses: high for lockfile license fields.
+- Security: high. Structured JSON from a live npm advisory lookup on 2026-12-22.
+- Staleness: high for direct dependencies (npm outdated plus registry view). Medium for transitive publish dates (version-level only).
+- Licenses: high. License values taken from the registry for all 82 entries.
