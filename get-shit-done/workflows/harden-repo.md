@@ -13,6 +13,8 @@ and optionally applies fixes with user confirmation.
 
 Key safety rule (from lessons.md): GitHub branch protection PUT replaces the entire
 config. The CJS module handles read-merge-PUT internally — never call the API directly.
+The policy is a floor: the merge only tightens. Settings already stricter than the
+policy, and settings the policy does not name, are kept as they are.
 </purpose>
 
 <process>
@@ -136,8 +138,8 @@ Stop here.
 Use AskUserQuestion:
 > Apply the standard policy to **{owner}/{repo}** branch **{branch}**?
 >
-> This will PUT the merged protection config (read-merge-PUT — existing status
-> check contexts are preserved, no settings are lost).
+> This will PUT the merged protection config (read-merge-PUT — it only tightens:
+> existing status checks and any settings stricter than the policy are kept).
 
 Options:
 - "Yes — apply protection rules"

@@ -5,7 +5,8 @@
  *
  * Audits and enforces GitHub branch protection rules via the `gh` CLI.
  * Reads current protection, compares against a standard policy, and
- * optionally applies fixes via read-merge-PUT (never partial PUT).
+ * optionally applies fixes via read-merge-PUT (never partial PUT). The
+ * policy is a floor: a fix only tightens, it never weakens what is there.
  *
  * Exports: cmdHardenRepo, STANDARD_POLICY, buildGapTable, mergePolicy, applyFix, formatGapTable
  */
@@ -181,10 +182,27 @@ function normalizeRestrictions(restrictions) {
 }
 
 /**
+ * Convert a GET actor list ({ users: [{login}], teams: [{slug}], apps: [{slug}] })
+ * into the PUT shape ({ users: [logins], teams: [slugs], apps: [slugs] }).
+ */
+function toActorPayload(actors) {
+  const names = (list, key) => (list || []).map(a => a[key] || a);
+  return {
+    users: names(actors.users, 'login'),
+    teams: names(actors.teams, 'slug'),
+    apps: names(actors.apps, 'slug'),
+  };
+}
+
+/**
  * Compare current protection against the standard policy.
  *
  * Handles the GET-vs-PUT schema mismatch: GET response wraps booleans in
  * { enabled: true/false } objects, while PUT expects flat booleans.
+ *
+ * The policy is a floor. Settings stricter than the policy (more approvals,
+ * a requirement the policy leaves off, push restrictions) pass, because
+ * --fix keeps them. The permissive allow_* flags must match exactly.
  *
  * @param {object|null} current - GET response, or null if unprotected
  * @param {object} policy - Standard policy
@@ -193,10 +211,11 @@ function normalizeRestrictions(restrictions) {
 function buildGapTable(current, policy) {
   const gaps = [];
 
-  function check(setting, expected, actual) {
+  function check(setting, expected, actual, stricterOk = false) {
     // Normalize undefined to null so JSON.stringify doesn't drop the field
     const normalizedActual = actual === undefined ? null : actual;
-    const pass = JSON.stringify(expected) === JSON.stringify(normalizedActual);
+    const pass = JSON.stringify(expected) === JSON.stringify(normalizedActual)
+      || (stricterOk && normalizedActual !== null && (expected === null || normalizedActual >= expected));
     gaps.push({ setting, expected, actual: normalizedActual, pass });
   }
 
@@ -213,18 +232,21 @@ function buildGapTable(current, policy) {
     'required_approving_review_count',
     policy.required_pull_request_reviews.required_approving_review_count,
     prReviews ? (prReviews.required_approving_review_count ?? null) : null,
+    true,
   );
 
   check(
     'dismiss_stale_reviews',
     policy.required_pull_request_reviews.dismiss_stale_reviews,
     prReviews ? (prReviews.dismiss_stale_reviews ?? null) : null,
+    true,
   );
 
   check(
     'require_code_owner_reviews',
     policy.required_pull_request_reviews.require_code_owner_reviews,
     prReviews ? (prReviews.require_code_owner_reviews ?? null) : null,
+    true,
   );
 
   // required_status_checks
@@ -247,6 +269,7 @@ function buildGapTable(current, policy) {
     'enforce_admins',
     policy.enforce_admins,
     current ? extractEnabled(current.enforce_admins) : null,
+    true,
   );
 
   // allow_force_pushes — GET returns { enabled: bool }
@@ -268,6 +291,7 @@ function buildGapTable(current, policy) {
     'required_linear_history',
     policy.required_linear_history,
     current ? extractEnabled(current.required_linear_history) : null,
+    true,
   );
 
   // restrictions — GitHub returns { users: [], teams: [], apps: [] } for "no restrictions",
@@ -276,6 +300,7 @@ function buildGapTable(current, policy) {
     'restrictions',
     policy.restrictions,
     current ? normalizeRestrictions(current.restrictions) : null,
+    true,
   );
 
   const passCount = gaps.filter(g => g.pass).length;
@@ -290,11 +315,12 @@ function buildGapTable(current, policy) {
 // ─── Merge Policy ─────────────────────────────────────────────────────────────
 
 /**
- * Build a complete PUT payload by merging standard policy onto current protection.
+ * Build a complete PUT payload by tightening current protection up to the policy.
  *
  * CRITICAL: GitHub branch protection PUT replaces the entire config.
- * This function reads current settings, overlays the standard policy, and
- * returns the full payload. It never sends a partial payload.
+ * This function starts from the current settings and only tightens: a setting
+ * already stricter than the policy is kept, and settings the policy does not
+ * name are carried over in PUT shape. It never sends a partial payload.
  *
  * @param {object|null} current - GET response, or null if creating from scratch
  * @param {object} policy - Standard policy
@@ -302,39 +328,65 @@ function buildGapTable(current, policy) {
  */
 function mergePolicy(current, policy) {
   const warnings = [];
+  const cur = current || {};
+  const curReviews = cur.required_pull_request_reviews || {};
+  const curChecks = cur.required_status_checks || {};
+  const on = value => Boolean(extractEnabled(value));
+  // Permissive flags: never turned on by a fix, only off.
+  const allow = key => policy[key] && (!current || on(cur[key]));
 
-  // Resolve status check contexts: preserve existing or warn
-  let contexts = [];
-  if (current && current.required_status_checks) {
-    // GitHub API may use 'contexts' (legacy) or 'checks' (newer)
-    if (current.required_status_checks.contexts && current.required_status_checks.contexts.length > 0) {
-      contexts = current.required_status_checks.contexts;
-    } else if (current.required_status_checks.checks && current.required_status_checks.checks.length > 0) {
-      // Convert checks format to contexts format for the PUT payload
-      contexts = current.required_status_checks.checks.map(c => c.context || c);
-    }
+  // Status checks: keep the richer `checks` format (with app_id) when present,
+  // else the legacy `contexts` list. PUT takes one or the other, not both.
+  // GET reports "any app" as app_id null; PUT spells that -1 (omitting it would
+  // pin the check to whichever app reported last).
+  const statusChecks = { strict: on(curChecks.strict) || policy.required_status_checks.strict };
+  if (curChecks.checks && curChecks.checks.length > 0) {
+    statusChecks.checks = curChecks.checks.map(c => ({ context: c.context || c, app_id: c.app_id ?? -1 }));
+  } else {
+    statusChecks.contexts = curChecks.contexts || [];
   }
 
-  if (contexts.length === 0) {
+  if ((statusChecks.checks || statusChecks.contexts).length === 0) {
     warnings.push('No existing status check contexts found. Status checks will be required but no specific checks are configured.');
   }
 
-  const payload = {
-    required_pull_request_reviews: {
-      required_approving_review_count: policy.required_pull_request_reviews.required_approving_review_count,
-      dismiss_stale_reviews: policy.required_pull_request_reviews.dismiss_stale_reviews,
-      require_code_owner_reviews: policy.required_pull_request_reviews.require_code_owner_reviews,
-    },
-    required_status_checks: {
-      strict: policy.required_status_checks.strict,
-      contexts,
-    },
-    enforce_admins: policy.enforce_admins,
-    restrictions: policy.restrictions,
-    allow_force_pushes: policy.allow_force_pushes,
-    allow_deletions: policy.allow_deletions,
-    required_linear_history: policy.required_linear_history,
+  const policyReviews = policy.required_pull_request_reviews;
+  const reviews = {
+    required_approving_review_count: Math.max(
+      curReviews.required_approving_review_count || 0,
+      policyReviews.required_approving_review_count,
+    ),
+    dismiss_stale_reviews: on(curReviews.dismiss_stale_reviews) || policyReviews.dismiss_stale_reviews,
+    require_code_owner_reviews: on(curReviews.require_code_owner_reviews) || policyReviews.require_code_owner_reviews,
   };
+  if (curReviews.require_last_push_approval != null) {
+    reviews.require_last_push_approval = on(curReviews.require_last_push_approval);
+  }
+  if (curReviews.dismissal_restrictions) {
+    reviews.dismissal_restrictions = toActorPayload(curReviews.dismissal_restrictions);
+  }
+  // An empty bypass list grants nothing, so it is left out like an absent one.
+  const curBypass = normalizeRestrictions(curReviews.bypass_pull_request_allowances);
+  if (curBypass) reviews.bypass_pull_request_allowances = toActorPayload(curBypass);
+
+  const curRestrictions = normalizeRestrictions(cur.restrictions);
+
+  const payload = {
+    required_pull_request_reviews: reviews,
+    required_status_checks: statusChecks,
+    enforce_admins: on(cur.enforce_admins) || policy.enforce_admins,
+    restrictions: curRestrictions && typeof curRestrictions === 'object'
+      ? toActorPayload(curRestrictions)
+      : policy.restrictions,
+    allow_force_pushes: allow('allow_force_pushes'),
+    allow_deletions: allow('allow_deletions'),
+    required_linear_history: on(cur.required_linear_history) || policy.required_linear_history,
+  };
+
+  // Settings the policy does not name: carry over as-is, GET { enabled } -> flat boolean.
+  for (const key of ['required_conversation_resolution', 'lock_branch', 'block_creations', 'allow_fork_syncing']) {
+    if (cur[key] != null) payload[key] = on(cur[key]);
+  }
 
   return { payload, warnings };
 }
