@@ -59,6 +59,8 @@
  * Governance:
  *   harden-repo [--fix] [--dry-run]    Audit branch protection against standard policy
  *     [--branch <name>]                Optionally apply fixes via read-merge-PUT
+ *   harden-repo --hooks                Install the secret-scan git pre-commit hook in this repo
+ *   secret-scan --staged               Scan the staged index for secrets (exit 1 on a finding)
  *
  * Validation:
  *   validate consistency               Check phase numbering, disk/roadmap sync
@@ -222,6 +224,10 @@ async function main() {
   if (!fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory()) {
     error(`Invalid --cwd: ${cwd}`);
   }
+
+  // Git-index commands must act on the repository they were invoked in, not
+  // on the main worktree or the nearest .planning/ project resolved below.
+  invocationCwd = cwd;
 
   // Resolve worktree root: in a linked worktree, .planning/ lives in the main worktree.
   // However, in monorepo worktrees where the subdirectory itself owns .planning/,
@@ -516,14 +522,28 @@ const VERIFY_SUBCOMMANDS = {
 
 // ─── harden-repo / skills / history ──────────────────────────────────────────
 
+// The directory the CLI was run from (or --cwd), before worktree and project-root resolution.
+let invocationCwd = process.cwd();
+
 function handleHardenRepo(args, cwd, raw) {
   const hardenRepo = require('./lib/harden-repo.cjs');
-  const flags = parseNamedArgs(args, ['branch'], ['fix', 'dry-run']);
+  const flags = parseNamedArgs(args, ['branch'], ['fix', 'dry-run', 'hooks']);
+  if (flags.hooks) {
+    // Local only: no GitHub access needed, so it runs before the gh preflight.
+    const result = require('./lib/secret-scan.cjs').installHook(invocationCwd);
+    require('./lib/core.cjs').output(result, raw, result.installed ? result.hookFile : result.reason);
+    return;
+  }
   hardenRepo.cmdHardenRepo(cwd, {
     fix: flags.fix,
     dryRun: flags['dry-run'],
     branch: flags.branch || 'main',
   }, raw);
+}
+
+function handleSecretScan(args, cwd, raw) {
+  const flags = parseNamedArgs(args, [], ['staged']);
+  require('./lib/secret-scan.cjs').cmdSecretScan(invocationCwd, { staged: flags.staged }, raw);
 }
 
 function handleSkillQuery(args, cwd, raw) {
@@ -783,6 +803,7 @@ const COMMANDS = {
   'verify': subcommands(VERIFY_SUBCOMMANDS, unknownSubcommand('Unknown verify subcommand. Available: plan-structure, phase-completeness, references, commits, artifacts, key-links')),
   'generate-slug': (args, cwd, raw) => commands.cmdGenerateSlug(args[1], raw),
   'harden-repo': handleHardenRepo,
+  'secret-scan': handleSecretScan,
   'current-timestamp': (args, cwd, raw) => commands.cmdCurrentTimestamp(args[1] || 'full', raw),
   'list-todos': (args, cwd, raw) => commands.cmdListTodos(cwd, args[1], raw),
   'verify-path-exists': (args, cwd, raw) => commands.cmdVerifyPathExists(cwd, args[1], raw),

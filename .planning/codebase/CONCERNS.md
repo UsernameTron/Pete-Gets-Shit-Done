@@ -32,7 +32,7 @@ Suggested order: P1 update path, then P2. The secret-scan and uninstall P1s were
 
 ## Known Bugs
 
-**RESOLVED (PR #104) - Governance secret-scan hook never matched:** It now scans the staged diff's added lines, and a reinstall upgrades the old command in place. Remaining limit: as a PreToolUse hook it cannot see `git commit -a` or pathspec commits; moving it to a git pre-commit hook would close that.
+**RESOLVED (PR #104) - Governance secret-scan hook never matched:** It now scans the staged diff's added lines, and a reinstall upgrades the old command in place. A PreToolUse hook cannot see `git commit -a` or pathspec commits; `/gsd:harden-repo --hooks` installs a git pre-commit hook that does, per repo.
 - Symptoms: Commits containing `API_KEY`, `password`, `ghp_` and similar are not blocked.
 - Files: `governance/templates/global/settings-hooks.json`
 - Trigger: The command runs `git diff --cached -S 'sk-ant-\|sk-proj-\|...'` without `--pickaxe-regex`, so git searches for that whole string literally. Reproduced in a scratch repo: staged `API_KEY="x"` produced 0 lines of output; `--pickaxe-regex -S 'API_KEY|password'` produced 8.
